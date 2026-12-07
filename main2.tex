@@ -1,0 +1,689 @@
+%% =====================================================================
+%% Paper skeleton in ACM format (acmart, sigconf), built from Paper_Outline_v3.docx
+%%
+%% HOW TO USE
+%%   1. Rename this file to paper.tex (Overleaf: upload it and rename it).
+%%   2. Compile: pdflatex -> bibtex -> pdflatex -> pdflatex.
+%%      The bibliography is embedded below (filecontents), so no extra .bib file is needed.
+%%   3. Text inside \plan{...} is the outline: what each paragraph should say.
+%%      It prints in dark-blue italics. Replace each \plan{...} with real prose.
+%%      To check that none is left, set \plan to print nothing (see the preamble).
+%%   4. Comments starting with "% FEEDBACK" come from N. Asokan's slide comments;
+%%      comments starting with "% CODE" come from checking the outline against the repo.
+%%   5. Numbers in the tables come from the repository's runs/ reports (commit 5640a33).
+%%
+%% OPEN DECISIONS (from the outline)
+%%   D1  Scope of "unauthorized": general unauthorized derivation, API distillation as future
+%%       work (recommended), or distillation only (needs new surrogates).
+%%   D2  Forgery framing: model substitution + evidential weight, or false-positive stress test only.
+%%   D3  Verdict rule: nearest of 6 references (implemented) or threshold on the score (N5).
+%%   D4  Which of N1-N5 to run before the deadline.
+%%   D5  Names: adopt the README's terms (vanilla LLMmap, probe-tuning); update the README table.
+%%   D6  Clean accuracy: 81.5% [78.7, 84.3] (runs/feedback_v1, all sessions pooled).
+%%
+%% EXPERIMENTS THAT WOULD CLOSE THE BIGGEST GAPS (no retraining of the defense)
+%%   N1  2-3 independent 1-2B models outside the reference set (e.g. TinyLlama): FPR on unknown models.
+%%   N2  One evader imitating SmolLM2 or OLMo (teacher never used in training).
+%%   N3  WildBench on agp3-olmo-2-1b-forge-llama and its base (about USD 4 of judging).
+%%   N4  A rewrite filter that is not a reference model.
+%%   N5  Threshold rule on saved session scores: TPR at 1% and 5% FPR.
+%% =====================================================================
+
+\begin{filecontents*}{\jobname.bib}
+@inproceedings{pasquini2025llmmap,
+  author    = {Pasquini, Dario and Kornaropoulos, Evgenios M. and Ateniese, Giuseppe},
+  title     = {{LLMmap}: Fingerprinting for Large Language Models},
+  booktitle = {Proceedings of the 34th USENIX Security Symposium},
+  year      = {2025}
+}
+@inproceedings{waheed2024grove,
+  author    = {Waheed, Asim and Duddu, Vasisht and Asokan, N.},
+  title     = {{GrOVe}: Ownership Verification of Graph Neural Networks using Embeddings},
+  booktitle = {Proceedings of the IEEE Symposium on Security and Privacy (S\&P)},
+  year      = {2024}
+}
+% VERIFY: full author list and exact title of GhostPrint.
+@misc{zhang2026ghostprint,
+  author       = {Zhang and others},
+  title        = {{GhostPrint}},
+  howpublished = {arXiv:2606.16100},
+  year         = {2026}
+}
+% VERIFY: full author list.
+@misc{kurian2025attacks,
+  author       = {Kurian and others},
+  title        = {Attacks and Defenses Against {LLM} Fingerprinting},
+  howpublished = {arXiv:2508.09021},
+  year         = {2025}
+}
+@inproceedings{szyller2021dawn,
+  author    = {Szyller, Sebastian and Atli, Buse Gul and Marchal, Samuel and Asokan, N.},
+  title     = {{DAWN}: Dynamic Adversarial Watermarking of Neural Networks},
+  booktitle = {Proceedings of the 29th ACM International Conference on Multimedia},
+  year      = {2021}
+}
+% VERIFY: full author list and venue.
+@misc{shao2025sok,
+  author = {Shao and others},
+  title  = {{SoK}: Large Language Model Copyright Auditing via Fingerprinting},
+  year   = {2025}
+}
+@inproceedings{liu2024falseclaims,
+  author    = {Liu, Jian and Zhang, Rui and Szyller, Sebastian and Ren, Kui and Asokan, N.},
+  title     = {False Claims against Model Ownership Resolution},
+  booktitle = {Proceedings of the 33rd USENIX Security Symposium},
+  year      = {2024}
+}
+@inproceedings{sun2025idiosyncrasies,
+  author    = {Sun, Mingjie and Yin, Yida and Xu, Zhiqiu and Kolter, J. Zico and Liu, Zhuang},
+  title     = {Idiosyncrasies in Large Language Models},
+  booktitle = {Proceedings of the 42nd International Conference on Machine Learning (ICML)},
+  year      = {2025}
+}
+% VERIFY: full author list and venue.
+@misc{lee2025distillation,
+  author = {Lee and others},
+  title  = {Quantification of Large Language Model Distillation},
+  year   = {2025}
+}
+@inproceedings{wallace2020imitation,
+  author    = {Wallace, Eric and Stern, Mitchell and Song, Dawn},
+  title     = {Imitation Attacks and Defenses for Black-box Machine Translation Systems},
+  booktitle = {Proceedings of the 2020 Conference on Empirical Methods in Natural Language Processing (EMNLP)},
+  year      = {2020}
+}
+@misc{repo2026,
+  author       = {Ahmed, Qayyum and Cong, Shu and Heshmati, Sarina},
+  title        = {Catching Stolen {LLMs} from Their Answers: code and results},
+  howpublished = {\url{https://github.com/Qayyum-Ahmed/catching-stolen-llms}},
+  year         = {2026}
+}
+\end{filecontents*}
+
+\documentclass[sigconf,nonacm]{acmart}
+
+%% Course paper: no ACM copyright block, no ACM reference format box.
+\settopmatter{printacmref=false}
+\setcopyright{none}
+\renewcommand\footnotetextcopyrightpermission[1]{}
+
+%% Outline text. To hide every remaining \plan, replace the definition with
+%% \newcommand{\plan}[1]{}
+\newcommand{\plan}[1]{{\color{blue!55!black}\itshape #1}}
+
+%% Allow a little extra stretch so long names do not run past the narrow columns.
+\setlength{\emergencystretch}{1.5em}
+
+\begin{document}
+
+\title{Is This Model Derived from Mine? Hardening Black-Box LLM Fingerprinting against Evasion}
+
+\author{Qayyum Ahmed}
+\affiliation{%
+  \institution{University of Waterloo}
+  \city{Waterloo}
+  \state{Ontario}
+  \country{Canada}}
+
+\author{Shu Cong}
+\affiliation{%
+  \institution{University of Waterloo}
+  \city{Waterloo}
+  \state{Ontario}
+  \country{Canada}}
+
+\author{Sarina Heshmati}
+\affiliation{%
+  \institution{University of Waterloo}
+  \city{Waterloo}
+  \state{Ontario}
+  \country{Canada}}
+
+\renewcommand{\shortauthors}{Ahmed, Cong, and Heshmati}
+
+%% ---------------------------------------------------------------------
+\begin{abstract}
+\plan{Context: a verifier must tell whether a suspect LLM behind an API was derived from the
+owner's model without authorization, using black-box queries only.}
+\plan{Gap: LLMmap, the leading black-box fingerprinter, was designed to identify cooperative
+models; its 8 questions are fixed and public.}
+\plan{Attack: one LoRA fine-tune on 800 probe answers makes surrogates evade vanilla LLMmap in
+100\% of sessions and makes independent models pass as surrogates in 98\%.}
+\plan{Defense: adversarial training with true-origin labels, plus averaging fingerprints over
+$k$ sessions.}
+\plan{Results: on held-out attacked models, attack success falls to about 25\% per session and
+about 5\% at $k=10$. The price is false accusations: 17\% of honest-model sessions at $k=1$,
+still 7--16\% at $k=10$. A white-box adaptive attacker gains significantly only for forgery
+(+14 points after 3 rounds).}
+\plan{Limit: a second model rewriting every answer still hides about half of the surrogates.}
+% CODE: v2 said false positives "recover with averaging"; runs/feedback_v1/summary.md shows they
+% do not for leave-one-out networks (20.8% -> 16.2%) and only partly for held-out-fold networks
+% (17.1% -> 7.3%).
+\end{abstract}
+
+\begin{CCSXML}
+<ccs2012>
+ <concept>
+  <concept_id>10002978.10003022</concept_id>
+  <concept_desc>Security and privacy~Software and application security</concept_desc>
+  <concept_significance>500</concept_significance>
+ </concept>
+ <concept>
+  <concept_id>10010147.10010257</concept_id>
+  <concept_desc>Computing methodologies~Machine learning</concept_desc>
+  <concept_significance>300</concept_significance>
+ </concept>
+</ccs2012>
+\end{CCSXML}
+\ccsdesc[500]{Security and privacy~Software and application security}
+\ccsdesc[300]{Computing methodologies~Machine learning}
+
+\keywords{model ownership verification, LLM fingerprinting, model extraction, adversarial training}
+
+\maketitle
+
+%% =====================================================================
+\section{Introduction}
+%% about 1 page; grading: Problem (5 pts), Novelty (3 pts)
+
+\plan{P1 -- Motivation. Training a competitive LLM is expensive; obtaining one with similar
+behaviour by distilling it through its API, or by fine-tuning its weights, is cheap. Both are
+theft when the owner's terms forbid them. Real disputes (Llama3-V vs.\ MiniCPM, OpenAI vs.\
+DeepSeek, Pangu vs.\ Qwen) were argued with ad-hoc evidence; owners need a repeatable test.}
+% FEEDBACK (slide 2): fine-tuning open weights is intended use unless forbidden. Do not call it
+% theft by default; state the prohibition (see Section 3.1).
+
+\plan{P2 -- Setting. A neutral verifier holds the target model and can only query the suspect
+through its API; it decides whether the suspect is a \emph{surrogate} of the target. The owner
+cannot judge its own claim~\cite{liu2024falseclaims}.}
+
+\plan{P3 -- Requirements. (R1, detection) surrogates are recognized even when disguised;
+(R2, no false accusation) independent models are not declared surrogates, including under
+manipulation and including models the verifier has never seen; (R3, low cost) a small, fixed
+query budget.}
+
+\plan{P4 -- Gap. Watermarks must be planted before release; weight comparison needs the weights.
+LLMmap~\cite{pasquini2025llmmap} fits the API setting but was built for cooperative models and its
+questions are public. GhostPrint~\cite{zhang2026ghostprint} and answer
+rewriting~\cite{kurian2025attacks} attack it; no prior work hardens it.}
+
+\plan{P5 -- Novelty, argued explicitly with Table~\ref{tab:novelty}. Check every cell against the
+papers before submission.}
+% FEEDBACK (slide 1): "plausible novelty, needs to be argued more clearly".
+
+\begin{table*}[t]
+  \caption{How this work differs from the closest prior work.}
+  \label{tab:novelty}
+  \small
+  \begin{tabular}{lllll}
+    \toprule
+    Work & Goal & Adversary considered & Defense proposed? & Adaptive evaluation? \\
+    \midrule
+    LLMmap~\cite{pasquini2025llmmap} & Identify the model & None & -- & -- \\
+    GhostPrint~\cite{zhang2026ghostprint} & Spoof a fingerprint & Attacker only & No & -- \\
+    Kurian et al.~\cite{kurian2025attacks} & Hide the served model & Fingerprinter as adversary & Filter for privacy & No \\
+    GrOVe~\cite{waheed2024grove} & Ownership of GNNs & Surrogate trainer & Yes (graphs) & Partly \\
+    \textbf{This paper} & Ownership of LLMs & Evasion and forgery & Yes & White-box, up to 3 rounds, one network \\
+    \bottomrule
+  \end{tabular}
+\end{table*}
+
+\plan{P6 -- Contributions:}
+\begin{enumerate}
+  \item \plan{A threat model for black-box ownership verification of LLMs: surrogate definition,
+  when derivation is unauthorized, weight-modifying attacks vs.\ serving-time filters.}
+  \item \plan{Probe-tuning, a one-LoRA-run attack that defeats vanilla LLMmap for evasion (100\%)
+  and forgery (98\%).}
+  \item \plan{A hardened verifier (adversarial training with true-origin labels; multi-session
+  averaging), evaluated on held-out attacked models with false-negative and false-positive rates,
+  confidence intervals and significance tests.}
+  \item \plan{An adaptive evaluation: GhostPrint guided by the vanilla network and by a hardened
+  network, 1 and 3 rounds, scored white-box and by transfer.}
+  \item \plan{Measurements of where the defense fails: answer rewriting, and false accusations
+  against the model families that attackers imitate.}
+\end{enumerate}
+% CODE: do not claim "every cell of the threat grid evaluated": adaptive rewriters were never
+% built, and the white-box attack targeted one network (dfp/published.py, surrogate_net).
+
+\plan{P7 -- Code and data are available~\cite{repo2026}; roadmap of the paper.}
+
+%% =====================================================================
+\section{Background and State of the Art}
+%% about 1-1.25 pages; grading: State of the art (2 pts)
+
+\subsection{Model Ownership Verification}
+\plan{One paragraph each on watermarking (DAWN~\cite{szyller2021dawn}), weight comparison, and
+fingerprinting~\cite{shao2025sok}, with their assumptions and limits. Introduce the term
+\emph{surrogate}.}
+
+\subsection{Model Extraction and Distillation}
+\plan{Imitation attacks~\cite{wallace2020imitation} and quantifying LLM
+distillation~\cite{lee2025distillation}: the threat that "unauthorized derivation" covers.}
+
+\subsection{LLM Fingerprinting}
+\plan{LLMmap~\cite{pasquini2025llmmap}: 8 fixed questions, contrastive encoder; 95\% on 42 LLMs
+with its closed-set classifier. State plainly that it does not claim robustness to an adversary
+who knows its questions. Idiosyncrasies~\cite{sun2025idiosyncrasies} explains why fingerprinting
+works at all.}
+% FEEDBACK (slide 7): explain how public questions can be robust, or say LLMmap never intended it.
+
+\subsection{Attacks on Fingerprints}
+\plan{GhostPrint~\cite{zhang2026ghostprint} (spoofing; 95\% within a family, 0--6\% across
+families; no defense). Kurian et al.~\cite{kurian2025attacks} (a rewriting filter to hide which
+model is served). False claims of ownership~\cite{liu2024falseclaims}.}
+
+\subsection{Secret versus Public Triggers}
+\plan{Watermark trigger sets and GrOVe~\cite{waheed2024grove} keep verification queries secret so
+the attacker cannot prepare for them; LLMmap's are public. Motivates Section~\ref{sec:public}.}
+
+%% =====================================================================
+\section{Problem Setting and Threat Model}
+%% about 1.5 pages; grading: Problem (5 pts)
+
+\subsection{When Is Derivation Unauthorized?}
+\plan{Concrete cases: (i) API distillation against the provider's terms; (ii) weight reuse that
+breaks a licence, e.g.\ the Llama licence requires "Llama" in derived models' names (verify the
+clause): a renamed fine-tune hides its origin, as in Llama3-V; (iii) weight reuse under an
+external rule (course, competition); (iv) leaked weights, with Llama standing in for a closed
+model. Our surrogates are weight-derived (abliterated, ChatQA and GRPO fine-tunes of
+Llama-3.2-1B); API distillation is future work (decision D1).}
+% FEEDBACK (slide 2): "restrict yourself to unauthorized model distillation by using the victim
+% model's inference interface ... Make it clearer here."
+
+\subsection{Definitions}
+\plan{Fix these terms here and never rephrase them later (Table~\ref{tab:terms}).}
+
+\begin{table}[t]
+  \caption{Terms used throughout the paper.}
+  \label{tab:terms}
+  \small
+  \begin{tabular}{p{0.24\columnwidth}p{0.68\columnwidth}}
+    \toprule
+    Term & Definition \\
+    \midrule
+    Target & Llama-3.2-1B-Instruct (code: \texttt{parent}). \\
+    Surrogate & Weights initialized from the target, or trained on the target's outputs to
+    general-task inputs (code: \texttt{derived}). \\
+    Independent model & Any non-surrogate. By definition, a model trained only on the target's
+    answers to the 8 probes stays independent. \\
+    Reference models & The target plus Gemma-3-1B, Qwen2.5-1.5B, Qwen2.5-0.5B, SmolLM2-1.7B,
+    OLMo-2-1B. The verdict is the nearest reference. \\
+    Session & The 8 probes asked once under one prompt setup (system prompt, CoT/RAG template,
+    sampling). \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+% CODE: do not state as fact that probe-only training "gains none of the target's capability".
+% The repo's test (runs/feedback_v1/summary.md, section D) was inconclusive. Present it as a
+% definition and name the question as open.
+% FEEDBACK (slides 3, 9): use "surrogate", not "copy"; define it clearly.
+
+\subsection{Attacker Goals and Their Rationale}
+\plan{Evasion (violates R1): a surrogate's operator wants it judged independent. Targeted
+evasion (tested) imitates one independent reference, which suffices under a nearest-reference
+rule. Untargeted evasion (not tested) moves away from the target without imitating anyone;
+discuss in Section~\ref{sec:discussion}.}
+
+\plan{Forgery (violates R2): an independent model tuned to look like a surrogate. Rationale:
+model substitution (a provider sells a cheaper model as a licensed Llama-based one), and showing
+that a positive verdict can be manufactured (decision D2).}
+% FEEDBACK (slides 3, 8): give the adversary's rationale; "imitating no model is better".
+
+\subsection{What Is Public and What Is Secret}
+\label{sec:public}
+\plan{Public: the method, the 8 probes, the reference models, the training recipe. Secret in the
+black-box case: the hardened network's weights and the prompt setups used at audit time.
+Limit: public probes make query detection trivial (Section~\ref{sec:discussion}).}
+% FEEDBACK (slide 7): "usually the trigger set needs to be secret".
+
+\subsection{Attack Classes}
+\plan{Name every attack before it is used (Table~\ref{tab:attacks}).}
+% FEEDBACK (slide 11): "our disguises" and "our recipe" were undefined.
+% FEEDBACK (slide 9): a black-box attacker can simply put a filter in front of the model.
+% CODE: GhostPrint selection in dfp/published.py (gp_select) optimizes the whole session
+% fingerprint by two-pass coordinate ascent; describe it that way.
+
+\begin{table*}[t]
+  \caption{Attacks evaluated (code names refer to the repository).}
+  \label{tab:attacks}
+  \small
+  \begin{tabular}{p{0.17\textwidth}p{0.08\textwidth}p{0.53\textwidth}p{0.14\textwidth}}
+    \toprule
+    Name & Class & What it does & Code name \\
+    \midrule
+    Probe-tuning (PT) & Weights & LoRA ($r=16$, 2 epochs, lr $2\times10^{-4}$) on a teacher's answers
+    to the 8 probes under 100 train-pool setups (800 answers). Evasion teacher: Gemma or
+    Qwen-1.5B. Forgery teacher: the target. & \texttt{*-evade-*}, \texttt{*-forge-llama} \\
+    PT + GhostPrint (GP) & Weights & Sample 8 answers per probe at temperature 1.0 on 40 setups;
+    two-pass coordinate ascent picks the answers whose session fingerprint is nearest the
+    teacher's mean fingerprint (vanilla network); retrain on a 50/50 mix with teacher answers.
+    KD step omitted. & \texttt{gp-*} \\
+    Adaptive GP-1 / GP-3 & Weights & Same, with a hardened network (other fold, seed 0) choosing
+    the answers; 1 round (4 attacks) or 3 rounds (2 attacks). & \texttt{agp-*}, \texttt{agp3-*} \\
+    Rewrite filter & Serving & Prompt 6 of~\cite{kurian2025attacks}; per session, a random
+    non-target reference model other than the source rewrites every answer. & \texttt{rewrite\_*} \\
+    Query-detection filter & Serving & Recognize the public probes and return canned answers.
+    Not implemented; discussed only. & -- \\
+    \bottomrule
+  \end{tabular}
+\end{table*}
+
+\plan{Why weight-modifying attacks still matter despite filters: a filter adds latency and cost
+to every request and sits on the serving path; a modified model can be redistributed on a model
+hub with no serving infrastructure. Against query detection, fixed public probes give no
+protection.}
+
+\subsection{Threat Grid}
+\plan{Knowledge (black-box: knows the method and the probes; white-box: has the network's
+weights) $\times$ adaptivity (non-adaptive: built against vanilla LLMmap; adaptive: knows the
+hardened verifier). Table~\ref{tab:grid} lists what was tested.}
+
+\begin{table}[t]
+  \caption{Threat grid and what was tested.}
+  \label{tab:grid}
+  \small
+  \begin{tabular}{p{0.17\columnwidth}p{0.34\columnwidth}p{0.34\columnwidth}}
+    \toprule
+    & Black-box & White-box \\
+    \midrule
+    Non-adaptive & Tested: probe-tuning; rewrite filter & Tested: PT + GP guided by vanilla LLMmap \\
+    Adaptive & Tested by transfer: adaptive GP scored on other seeds and leave-one-out networks.
+    Planned: rewriter tuned against the defense & Tested on one network: adaptive GP-1/GP-3 vs.\
+    Hardened-fold seed 0. Planned: rewriter tuned against it \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+\subsection{Metrics}
+\plan{Attack success rate (ASR): share of an attacked model's sessions given the wrong verdict.
+False-negative rate (FNR): share of clean surrogate sessions judged independent. False-positive
+rate (FPR): share of clean independent sessions judged surrogate, i.e.\ the false-accusation
+rate. Clean accuracy is always reported with both. AUC: session score $=$ (distance to nearest
+non-target reference) $-$ (distance to target reference). Identification accuracy:
+nearest-mean accuracy over LLMmap's 52 LLMs, i.e.\ whether the network still tells those models
+apart. Utility: WildBench WB-Score with Claude Sonnet as judge. Cost: GPU time and queries.}
+% FEEDBACK (slides 15, 17, 21): are these false acceptances; is this still ASR; what does
+% "keep its job" mean.
+
+%% =====================================================================
+\section{Approach}
+%% about 2 pages; grading: Approach (10 pts). For each component: what, why, cost.
+%% Add one overview figure of the attack-defend pipeline.
+
+\subsection{Base Verifier}
+\plan{The 8 answers are truncated to 650 characters, embedded with e5, and passed through
+LLMmap's open-set network. References are the mean fingerprint of each reference model's 30
+train-pool sessions; the verdict is "surrogate" iff the nearest reference is the target. The
+released network reaches 90.9\% nearest-mean identification on LLMmap's 52 LLMs.}
+% CODE: 90.9% is the open-set network with nearest-mean references
+% (analysis/closed_set_accuracy.py), not LLMmap's closed-set classifier (95% on 42 LLMs).
+% Do not call it a reproduction of the paper's number.
+
+\subsection{Why Vanilla LLMmap Fails}
+\plan{Probe-tuning rewrites exactly the surface cues the network relies on (self-identification,
+refusal style, stated data cutoff). Embedding figure from slide 10
+(repo: \texttt{runs/defense\_v1/decision\_space.png}).}
+
+\subsection{Defense I: Adversarial Training with True-Origin Labels}
+\plan{Data: LLMmap's dataset (52 LLMs), 30 train-pool sessions of each reference model, and
+attacked models' sessions labelled with their true origin. Fine-tuned from the released weights
+(lr $10^{-4}$, early stopping on validation loss).}
+
+\plan{Pairs: 30\% of training pairs are adversarial: an attacked session paired with a clean
+session of its true origin ("same") or of its teacher ("different"). The rest are ordinary
+same/different pairs. Why it should work: it forces the encoder off the cues probe-tuning
+changes.}
+
+\plan{Side effect: the "different" pairs push Gemma-style answers produced by Llama surrogates
+toward the Llama label. This explains why honest Gemma and Qwen-1.5B, the two teachers, absorb
+most of the new false positives (Section~\ref{sec:rq2}).}
+% CODE: mechanism read from dfp/defense.py (_PairSampler); per-model errors in
+% runs/feedback_v1/results.json.
+
+\subsection{Defense II: Multi-Session Averaging}
+\plan{Average the fingerprints of $k$ sessions, then apply the same rule. This removes random
+error but not systematic error. Evaluated with 300 random groups of $k$ drawn from the 50 test
+sessions.}
+
+\subsection{Attack--Defend Loop}
+\plan{Build, attack, harden, re-attack; one full round has been run. The intended stopping rule
+is utility cost, not yet measured for the adaptive models (N3).}
+
+\subsection{Cost}
+\plan{Each hardened network trains in 6--10 minutes on a laptop GPU (367--615\,s, Apple MPS).
+Each attack is one LoRA run. Averaging costs $k \times 8$ queries, plus the queries for the
+reference sessions.}
+% FEEDBACK (slide 13): what is the cost of the extra training?
+
+\subsection{Rewriting-Aware Training}
+\plan{Train-pool sessions rewritten by one filter group (Gemma + Qwen-1.5B, or SmolLM2 + OLMo),
+labelled with the original model's family, with the filter as the "different" side. Tested on
+rewrites by the other group (2 attack folds $\times$ 2 filter groups $\times$ 2 seeds $=$ 8
+networks).}
+
+%% =====================================================================
+\section{Experimental Setup}
+%% about 0.75 page; grading: Execution, Clarity
+
+\subsection{Models and Sessions}
+\plan{Clean test set (10 models): the target; the target re-sampled with another seed; three
+weight-derived surrogates (abliterated, ChatQA, GRPO); and the five independent reference
+models. Attacked models (10): five evasion and five forgery models (list each source and
+teacher). References and training use LLMmap's train pool of prompt setups (30 per model);
+evaluation uses its test pool (50 per model; 150 for the 3-round experiment; the first 30 for
+rewriting).}
+% CODE: 2 of the 5 clean positives are the target itself, and all 5 clean negatives are
+% reference models. No independent model outside the reference set is ever tested, so R2 is
+% only checked on models the verifier already knows (experiment N1).
+
+\subsection{Verifier Networks}
+\plan{One name per network, used in text, tables and figures (Table~\ref{tab:nets}); update the
+README so the paper and the repository match.}
+
+\begin{table}[t]
+  \caption{Verifier networks compared.}
+  \label{tab:nets}
+  \small
+  \begin{tabular}{p{0.24\columnwidth}p{0.44\columnwidth}p{0.17\columnwidth}}
+    \toprule
+    Name & What it is & Code name \\
+    \midrule
+    Vanilla LLMmap & Released weights (baseline) & \texttt{baseline} \\
+    Control & Same retraining; LLMmap data + 6 reference models; no attacked models & \texttt{control} \\
+    Hardened-fold & Trained on one fold of 5 attacks, tested on the other; 3 seeds per fold & \texttt{advA}, \texttt{advB} \\
+    Hardened-LOO & Trained on 9 attacks, tested on the 10th; 1 seed each & \texttt{loo\_*} \\
+    Rewrite-aware & Hardened-fold + rewritten sessions from one filter group & \texttt{advX\_rwFY} \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+% CODE: the README says the control is "retrained without adversarial pairs"; the code trains it
+% with no attacked models at all (defense.py, train_attacks returns [] for control). Fix one.
+
+\subsection{What "Held Out" Means}
+\plan{Every network is scored only on attacked models it never trained on, and only on test-pool
+setups. But held-out attacks use the same recipe and the same two teachers (Gemma and Qwen-1.5B
+appear in both folds), and leave-one-out keeps near-duplicates in training: the
+Llama$\rightarrow$Gemma evader is tested while the abliterated Llama$\rightarrow$Gemma evader, a
+tiny weight edit of the same model imitating the same teacher, is trained on. Say "held-out
+attacked models", not "unseen attacks".}
+% CODE: configs/defense_v1.yaml: fold A evasion teachers Gemma, Qwen; fold B Gemma, Gemma, Qwen.
+% Near-duplicate pair: llama-1b-evade-gemma (tested) vs llama-1b-abliterated-evade-gemma (trained).
+
+\subsection{Statistics}
+\plan{95\% session-bootstrap intervals (2{,}000 resamples), permutation tests for unpaired
+comparisons, and paired tests on the same 150 sessions for adaptive rounds. Limitation: sessions
+are resampled, models are not, so the intervals ignore model-to-model variation; there are only
+five attacked models per kind.}
+% FEEDBACK (slides 15, 18): is it statistically significant?
+
+\subsection{Figures}
+\plan{One colour scheme throughout: grey = vanilla LLMmap, blue = ours, hatched = after attack.
+Every axis names its metric.}
+% FEEDBACK (slides 18, 20): do not overload colours; "Original" looked like our method.
+
+\subsection{Implementation}
+\plan{Python 3.11 and PyTorch on a laptop (Apple MPS); WildBench judging cost about USD 29 for
+8 models. All code, prompts, answers and scores are in the repository~\cite{repo2026}.}
+
+%% =====================================================================
+\section{Results}
+%% about 2.5 pages; grading: Results (5 pts). Each RQ: one-sentence answer, table/figure, takeaway.
+
+\subsection{RQ1: Does Probe-Tuning Fool Vanilla LLMmap, and at What Cost?}
+\plan{ASR: evasion 100\%, forgery 98\% (control network: 100\% and 100\%). Utility on 200
+WildBench tasks (paired bootstrap): Llama$\rightarrow$Gemma $-5.6$ [$-8.3$, $-3.0$];
+abliterated$\rightarrow$Gemma $+2.2$ [0.1, 4.3]; Qwen forger $-7.6$ [$-10.4$, $-5.0$]; SmolLM2
+forger $-1.5$ [$-3.7$, 0.8], not significant. Say "changes of $-8$ to $+2$ WB points, two
+significant drops"; note that every model scores $-50$ to $-72$, near the bottom of the scale,
+and only 4 of 10 attacks were measured.}
+% CODE: v2 said "the disguised models stay useful"; that is stronger than the data.
+
+\subsection{RQ2: Does Adversarial Training Work on Held-Out Attacked Models?}
+\label{sec:rq2}
+\plan{Answer in one sentence, then Table~\ref{tab:rq2}.}
+
+\begin{table*}[t]
+  \caption{Single-session results on held-out attacked models and on clean models.
+  95\% session-bootstrap intervals in brackets.}
+  \label{tab:rq2}
+  \small
+  \begin{tabular}{lcccc}
+    \toprule
+    Metric (1 session) & Vanilla LLMmap & Control & Hardened-fold & Hardened-LOO \\
+    \midrule
+    Evasion ASR & 100\% & 100\% & 25\% & 16\% \\
+    Forgery ASR & 98\% & 100\% & 26\% & 10\% \\
+    Clean accuracy & 94.0 [90.6, 96.8] & 98\% & 81.5 [78.7, 84.3] & 77.1 [73.6, 80.3] \\
+    FNR (surrogates missed) & 12.0\% & -- & 19.9\% & 25.0\% \\
+    FPR (honest models accused) & 0\% & -- & 17.1\% & 20.8\% \\
+    AUC, clean only & 0.998 & 0.997 & 0.850 & -- \\
+    AUC, clean + held-out attacks & 0.409 & 0.414 & 0.839 & 0.82 \\
+    \bottomrule
+  \end{tabular}
+\end{table*}
+
+\plan{The clean-accuracy drop is significant: $+12.5$ error points [9.1, 15.9] for
+Hardened-fold and $+16.9$ [13.2, 21.0] for Hardened-LOO, $p<0.001$.}
+
+\plan{False positives concentrate on the teachers: Gemma 37\% (fold) / 58\% (LOO), Qwen-1.5B
+27\%; SmolLM2, OLMo and Qwen-0.5B 3--9\%. The mechanism is the side effect described in
+Section 4.3. False negatives include the unmodified target itself (28\% / 39\% of sessions
+missed) and the GRPO surrogate (31\% / 39\%).}
+
+\plan{Per-attack ASR ranges 11--39\% (fold) and 0--28\% (LOO); the control shows that more data
+alone does nothing. Caveat: "held out" means a new attacked model with the same recipe and
+teachers (Section 5.3).}
+% CODE: numbers from runs/defense_v1/report.md and runs/feedback_v1/results.json.
+% FEEDBACK (slides 15, 16): why the drop; is it significant; more false positives?
+
+\subsection{RQ3: Does Averaging Several Sessions Help?}
+\begin{table}[t]
+  \caption{False-negative / false-positive rate (\%) vs.\ number of averaged sessions $k$.}
+  \label{tab:rq3}
+  \small
+  \begin{tabular}{cccc}
+    \toprule
+    $k$ & Vanilla & Hardened-fold & Hardened-LOO \\
+    \midrule
+    1  & 12.0 / 0.0 & 19.9 / 17.1 & 25.0 / 20.8 \\
+    3  & 3.1 / 0.0  & 10.5 / 12.5 & 13.3 / 17.8 \\
+    5  & 1.3 / 0.0  & 5.7 / 9.9   & 8.4 / 16.8 \\
+    10 & 0.3 / 0.0  & 1.7 / 7.3   & 4.0 / 16.2 \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+\plan{Attack success with Hardened-fold: evasion 25, 14, 10, 5\%; forgery 26, 16, 12, 4\%
+($k = 1, 3, 5, 10$). Averaging removes missed surrogates (random error) but not false
+accusations (systematic bias): "95\% clean accuracy at $k=10$" hides a 7--16\% false-accusation
+rate (Table~\ref{tab:rq3}). Caveat: groups of 10 drawn from 50 sessions overlap, so the $k=10$
+numbers are optimistic.}
+
+\subsection{RQ4: GhostPrint and Adaptive Attackers}
+\plan{PT + GP with the vanilla network guiding: $-9.3$ to $+1.3$ points per attack on
+Hardened-fold, none significant ($p = 0.20$--$0.93$); with 50 sessions only differences above
+about 15 points would show.}
+
+\plan{Adaptive, 3 rounds, 150 paired sessions: the OLMo forger gains $+14.0$ [6.0, 22.0]
+($p=0.001$) on the network it attacked and $+13.7$ ($p<0.001$) on other seeds; $+7.3$ on
+Hardened-LOO ($p=0.06$). The Llama$\rightarrow$Gemma evader gains 6--7 points, not significant
+at 3 rounds. Hardened-LOO results are transfer: those networks never guided the attacker.
+Takeaway: a fully informed attacker makes real progress on forgery against networks trained on
+few attacks.}
+% CODE: statistics from runs/feedback_v1/summary.md, sections C and C2.
+
+\subsection{RQ5: Rewrite Filter}
+\plan{Vanilla LLMmap misses 74\% of rewritten Llama-family models (Kurian et al.\ report about
+76\%). Hardened-fold misses 51\% and accuses 35\% of rewritten independents; rewriting-aware
+training: 46\% missed, 40\% accused. Interpretation, narrowed: the rewriters are themselves
+reference models, so a rewrite moves the text toward a reference the verifier knows. A rewriter
+outside the reference set (N4) would show whether this is a general limit.}
+% CODE: configs/published_attacks.yaml filters = Gemma, Qwen-1.5B, SmolLM2, OLMo (all references).
+
+\subsection{RQ6: Does the Network Still Tell LLMmap's 52 Models Apart?}
+\plan{Nearest-mean identification on LLMmap's test split: 90.9\% vanilla, 90.8\% Hardened-fold,
+90.6\% Hardened-LOO, 90.4\% rewrite-aware.}
+% CODE: retraining uses that same test split as its validation set for early stopping
+% (dfp/defense.py, line 196), so these numbers are slightly optimistic. Say so, or re-split.
+% FEEDBACK (slide 21): define "keep its job".
+
+%% =====================================================================
+\section{Discussion and Limitations}
+\label{sec:discussion}
+%% about 1 page
+
+\plan{What we can claim: probe-tuning beats vanilla LLMmap; adversarial training cuts ASR on
+held-out attacked models; GhostPrint's selection step adds nothing measurable; adaptive forgery
+is a real but partial threat.}
+
+\plan{False accusations are the defense's main cost: they concentrate on the families attackers
+imitate, survive averaging, and were measured only on known reference models. For a third-party
+verifier this matters more than a few points of ASR.}
+
+\plan{Scope of "held out": same recipe and teachers; near-duplicates in leave-one-out.}
+
+\plan{Serving-time filters: rewriting (confounded by reference-model filters) and query
+detection (not tested; trivial against public probes). Possible mitigations: secret, paraphrased
+or hidden probes.}
+
+\plan{Not tested: untargeted evasion, API-distilled surrogates, adaptive rewriters, independent
+models outside the reference set, utility of adaptive models, models above 2B parameters.}
+
+\plan{Forgery and evidential weight: a positive verdict from public probes can be manufactured,
+so in a dispute it is one piece of evidence, not proof. Ethics of third-party verdicts.}
+
+%% =====================================================================
+\section{Conclusion and Future Work}
+%% about 0.3 page
+\plan{Summary. Future work: unseen independent models and new teachers in evaluation, secret or
+paraphrased probes, untargeted evasion, API distillation, iterated adversarial training, and
+utility cost as the loop's stopping rule.}
+
+%% =====================================================================
+\section*{Contributions of Group Members}
+%% Required by the course; affects each person's Execution score.
+%% Confirm this split with the team: the public repository has a single commit.
+\plan{Shu Cong: problem framing and related work; chose the target and reference models; LLMmap
+baseline; built the 10 probe-tuned models (\texttt{attack.py}, \texttt{configs/attacks\_*.yaml}).}
+
+\plan{Qayyum Ahmed: threat grid and attack--defend loop; adversarial training and evaluation
+(\texttt{dfp/defense.py}); multi-session averaging (\texttt{dfp/aggregate.py}).}
+
+\plan{Sarina Heshmati: GhostPrint, adaptive rounds, rewrite filter and rewriting-aware training
+(\texttt{dfp/published.py}, \texttt{dfp/rwdefense.py}, \texttt{adaptive3.py}); failure analysis.}
+
+\plan{All three: research question, evaluation design, interpretation of results, and writing.}
+
+\section*{Availability}
+Code, prompts, model answers and scores are in our public repository~\cite{repo2026}:\\
+{\small\texttt{github.com/Qayyum-Ahmed/}}\\
+{\small\texttt{catching-stolen-llms}}
+
+\begin{acks}
+We thank our mentor Asim Waheed and N.~Asokan for feedback on this project.
+\end{acks}
+
+\bibliographystyle{ACM-Reference-Format}
+\bibliography{\jobname}
+
+\end{document}
