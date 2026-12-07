@@ -38,7 +38,9 @@
   \country{Canada}}
 
 \begin{abstract}
-\plan{We ask whether an attack--defend loop can turn a black-box LLM fingerprinter into an ownership verifier that still recognizes a surrogate of a target model when the surrogate's owner disguises it. We run one iteration of the loop starting from LLMmap, report where it works and where it fails, and conclude whether the approach is worth pursuing.}
+\plan{LLMs are costly to train but cheap to obtain without permission, through distillation or forbidden fine-tuning, and disputes over such surrogates are currently argued with ad-hoc evidence. Our goal is a black-box ownership verifier: a fingerprinter that a trusted third party can use, from a suspect model's answers alone, to tell whether it is a surrogate of a target model, even when its owner disguises it, while not flagging independent models.}
+
+\plan{We propose building such a fingerprinter with an attack--defend loop that repeatedly attacks the current fingerprinter and hardens it. As a first feasibility step, we run one iteration starting from LLMmap, the closest existing black-box fingerprinter, and report where the loop helps, where it fails, and what the next iteration must change.}
 \end{abstract}
 
 \maketitle
@@ -51,7 +53,7 @@
 \plan{Existing black-box fingerprinters assume the model is not hiding, and the closest one, LLMmap, was designed for the opposite setting: a client identifying which model an API serves. We use it only as a starting classifier.}
 
 \subsection{Contributions}
-\plan{We formulate black-box LLM ownership verification following GrOVe's system and adversary model, and propose an attack--defend loop that does not depend on the classifier. We run one iteration starting from LLMmap against non-adaptive, GhostPrint-guided, adaptive and output-rewriting attacks, and report its failure modes as clearly as its successes.}
+\plan{We formulate black-box LLM ownership verification following GrOVe's system and adversary model, and propose an attack--defend loop that does not depend on the classifier. We run one iteration starting from LLMmap against non-adaptive, GhostPrint-guided and adaptive attacks, explore output rewriting as a candidate attack for the next iteration, and report failure modes as clearly as successes.}
 
 \section{Background and Related Work}
 
@@ -62,7 +64,7 @@
 \plan{LLMmap identifies an LLM from its answers to 8 fixed, public probe queries using a trained network over text embeddings. Because its probe queries are public and its goal is model identification, it is not designed to resist a model owner who wants to evade it.}
 
 \subsection{Attacks on LLM Fingerprinting}
-\plan{GhostPrint fine-tunes a model to imitate another model's fingerprint, and Kurian et al.\ rewrite every answer with a second LLM so the fingerprinter cannot tell which model wrote it. Neither proposes a defense for ownership verification.}
+\plan{GhostPrint fine-tunes a model to imitate another model's fingerprint, and Kurian et al.\ rewrite every answer with a second LLM so that LLMmap can no longer tell which model wrote it. Neither proposes a defense for ownership verification.}
 
 \section{System and Adversary Model}
 
@@ -74,6 +76,8 @@
 
 \subsection{Adversary Model}
 \plan{The malicious Responder wants to keep its surrogate's utility while the Verifier does not attribute it to the target model; making the surrogate answer like an open-weight model also gives it a plausible cover story. We separate what the adversary knows about the fingerprint network (none, or its weights) from whether it adapts to our hardening.}
+
+\plan{No rational Responder wants its model falsely attributed to the target; the party that gains from a false positive is a malicious Accuser, who can look for independent models the Verifier already misattributes. We therefore do not treat look-alike models (independent models tuned to answer the probe queries like the target) as an adversary, but as a stress test for R2.}
 
 \subsection{Requirements}
 \plan{Following GrOVe, a verifier should not reduce the target model's utility (R1), have low false-positive and false-negative rates (R2), remain effective against the malicious Responder (R3), and be efficient (R4).}
@@ -87,7 +91,9 @@
 \plan{A suspect model answers the 8 probe queries, the answers are embedded with e5 and passed through LLMmap's network, and the verdict is the nearest of six reference models (the target model and five independent models). LLMmap is the starting point because no closer black-box fingerprinter exists, and it can be replaced.}
 
 \subsection{Probe-Tuning Attacks}
-\plan{We LoRA fine-tune a model on another model's answers to the 8 probe queries: a surrogate learning to answer like an independent model (evasion), or an independent model learning to answer like the target model. We also apply GhostPrint selection, adaptive GhostPrint against the hardened network, and output rewriting.}
+\plan{We LoRA fine-tune a model on another model's answers to the 8 probe queries: a surrogate learning to answer like an independent model (evasion), or an independent model learning to answer like the target model (a look-alike model, used to stress-test R2). We also apply GhostPrint selection and adaptive GhostPrint against the hardened network.}
+
+\plan{Separately, we explore output rewriting, since Kurian et al.\ showed it defeats LLMmap, to judge whether it should become an attack in the next iteration; it is not yet part of the loop.}
 
 \subsection{Adversarial Training}
 \plan{We retrain the fingerprint network on attack models labelled with their true family, mixed with LLMmap's own training data. It is always tested on attack models it never trained on: held-out-fold networks train on five attack models and are tested on the other five, and leave-one-out networks train on nine.}
@@ -118,13 +124,13 @@
 \plan{We compare false-negative and false-positive rates of vanilla LLMmap, a control network retrained without adversarial pairs, and the hardened networks, per model and as $k$ grows. This shows the cost of hardening: false positives on the independent models that the evasion attacks imitate, which averaging does not remove.}
 
 \subsection{Non-Adaptive Attacks}
-\plan{We measure attack success of each probe-tuned attack model against the hardened networks, at one session and with averaging. We then test whether GhostPrint selection changes attack success.}
+\plan{We measure attack success of each evasion model and the false-positive rate on each look-alike model against the hardened networks, at one session and with averaging. We then test whether GhostPrint selection changes these rates.}
 
 \subsection{Adaptive Attacks}
 \plan{We give adaptive GhostPrint access to a hardened network and repeat it for up to three rounds. We score the result on the network it attacked, on networks trained the same way with other seeds, and on a leave-one-out network.}
 
 \subsection{Output Rewriting}
-\plan{We rewrite every answer with a second LLM and measure how often surrogates are still recognized, before and after retraining on rewritten text.}
+\plan{As an exploratory test for the next iteration, we rewrite every answer with a second LLM and measure how often surrogates are still recognized, before and after retraining on rewritten text. An external rewriter is outside the adversary model under output integrity; the question is whether a Responder could build the same effect into the model's weights.}
 
 \subsection{Side Effects and Cost}
 \plan{We check that hardening keeps LLMmap's closed-set accuracy, and report the time to retrain a network and the Verifier's query cost.}
