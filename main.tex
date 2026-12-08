@@ -1,169 +1,610 @@
+%% main3_v3.tex -- WORKING OUTLINE (story-first revision; not submission-ready prose)
+%% 2026-12-08. Supersedes main3_v2.tex. Keeps the approved eight-section structure,
+%% decisions D1--D16 and Asokan feedback items R01--R30 (registers condensed below).
+%% Each \plan{} states the paragraph's CLAIM first, then its EVIDENCE, then the
+%% QUALIFICATION. Turn each into prose in that order. Numbers are traced to the repo
+%% (runs/statistical_audit_v1/tables.md unless noted); re-verify before submission.
+%% Upload alongside the ACM files; select main3_v3.tex as Main document.
+%% Do not change main.tex/main2.tex. No further experiments without approval.
+%% Page plan (10 incl. references): abstract+intro 1.0; related work 0.8; system and
+%% threat model 1.0; method 1.3; setup 0.9; results 2.6; discussion 0.7; conclusion
+%% 0.2; contributions/artifact 0.2; references 1.3.
+%%
+%% ---------------------------------------------------------------- STORY (one line per step)
+%% 1. Problem: a trusted Verifier must decide whether a suspect LLM was derived from a
+%%    target, from text alone, while either party may cheat.
+%% 2. A learned black-box fingerprinter (LLMmap) is a natural starting verifier, but it
+%%    was built for identification, and cheap probe-tuning defeats it (expected).
+%% 3. Framework: attack the verifier, retrain it on origin-labeled attacked models,
+%%    re-attack. One full iteration is evaluated.
+%% 4. Hardening works: evasion 100% -> 25% and look-alike false attribution 98% -> 26%
+%%    with one session; ~5% each with ten sessions.
+%% 5. It has a price: clean false positives rise to ~17%. The ablation locates the
+%%    price (attack data) and the look-alike benefit (attacked-vs-teacher pairs).
+%% 6. The price can be paid down: ten sessions plus a tighten-only threshold give
+%%    FNR 1.1 / FPR 2.9 / evasion 5.7 / look-alike 5.7, and 3.2% FPR on unseen models.
+%% 7. The loop must continue: adaptive re-attack recovers part of the evasion (+14
+%%    points for one attack); output rewriting (outside the integrity assumption)
+%%    remains unsolved. This is exactly what the next iteration targets.
+%%
+%% ---------------------------------------------------------------- DECISIONS (condensed)
+%% D1 feasibility study; D2 surrogate = derived (not intent), suspect neutral, labels by
+%% weight lineage; D3 look-alikes = false-attribution stress test; D4 model-level vs
+%% service-level, rewriting exploratory; D5 black-box = knows neither probes nor
+%% network weights, white-box = both, adaptivity orthogonal; D6 one principal iteration,
+%% no convergence claim; D7 R1--R4; D8 novelty = adaptation + findings; D9 eight
+%% sections; D10 GrOVe Sec. 3 conceptually, only fingerprinting implemented; D11 output
+%% integrity for both models; D12 terminology + palette; D13 LLMmap = practical
+%% baseline, contributions C1 framework / C2 instantiation / C3 trade-offs;
+%% D14 threshold 0 is the primary rule, tighten-only thresholds a secondary operating
+%% point; D15 ablation compares recipes (exposure 4.4--4.8% vs 33%); D16 unseen
+%% non-target models never used to choose thresholds.
+%%
+%% ---------------------------------------------------------------- ASOKAN ITEMS -> WHERE
+%% R01 R02 R03 R04 -> 1.1, 3.1 | R05 R06 R20 R21 -> 3.2 | R07 R08 R24 -> 1.2, 2.2, 3.3
+%% R09 -> 4 (define before use) | R10 -> 6.7 | R11 -> 6.3 (94 -> 82 -> 92 -> 95 traced)
+%% R12 -> 5.3 | R13 -> 6.3, 6.4 | R14 -> 5.4 | R15 -> 6.7 | R16 R23 -> figures, D12
+%% R17 -> all results prose | R18 R25 R26 -> 1.3, 2.5 | R19 -> 3.1 | R22 -> Table 1
+%% R27 R28 R29 -> 3.3 | R30 -> 4.3, 6.6
+%% Writing rules: define a term before use; one term per concept; no 'copy', 'honest
+%% model', 'forgery', 'beats', 'keeps its job'; 'inconclusive' (not 'no effect') for
+%% non-significant results; percentage points vs percent; no empirical zero = proof.
+%%
+%% ---------------------------------------------------------------- TERMINOLOGY (D12, frozen)
+%% Use EXACTLY these report terms. Code identifiers stay unchanged (right column).
+%%   target model ............................ parent (Llama-3.2-1B-Instruct)
+%%   weight-derived model .................... derived (abliterated, ChatQA, GRPO)
+%%   target-lineage models ................... parent + parent_replicate + derived
+%%   non-target reference model .............. independent (5 models; also the reference set)
+%%   unseen non-target model ................. unseen (TinyLlama, h2o-danube3, StableLM-2)
+%%   probe-tuned model ....................... any attack model (LoRA on teacher answers)
+%%   evasion model ........................... kind: evasion (target lineage, imitates a non-target teacher)
+%%   look-alike model ........................ kind: forgery (non-target lineage, imitates the target)
+%%   imitation teacher ....................... teacher
+%%   GhostPrint-guided probe-tuning .......... gp / published
+%%   adaptive GhostPrint (1 or 3 rounds) ..... agp / agp3
+%%   output rewriting / rewriting model ...... rewrite_*
+%%   guiding fingerprint network ............. surrogate_net
+%%   vanilla LLMmap-based verifier ........... baseline
+%%   clean-only retrained verifier ........... control
+%%   ordinary-pair ablation verifier ......... hardening_ablation_v1 advA/advB
+%%   held-out-fold hardened verifier ......... advA/advB (defense_v1)
+%%   leave-one-out hardened verifier ......... loo_*
+%%   exploratory rewriting-aware verifier .... defense_rw_v1
+%%   session / k-session verification ....... one 8-probe query set / mean of k fingerprints
+%%   prompt configuration .................... prompt_conf (system prompt, sampling, wrapper)
+%%   attribution score s, threshold tau ...... s >= 0 = nearest-reference rule
+%%   tighten-only threshold .................. max(0, calibrated quantile)
+%%   false-negative rate (FNR) ............... clean target-lineage judged 'not derived'
+%%   false-positive rate (FPR) ............... clean non-target judged 'derived'
+%%   evasion success rate (ESR) .............. evasion model judged 'not derived' (code: ASR)
+%%   look-alike false-attribution rate (LFR) . look-alike model judged 'derived' (code: LA)
+%%   balanced accuracy ....................... 100 - (FNR + FPR)/2 (replaces 'clean/honest accuracy')
+%% Never: copy, stolen (except title), honest model, forgery/forger, impersonator,
+%% surrogate network, our recipe, LLMMap, accuracy without qualifier.
+%%
+%% ---------------------------------------------------------------- PALETTE (D12)
+%% vanilla #777777 | clean-only #56B4E9 | held-out fold #0072B2 | leave-one-out #009E73
+%% rewriting-aware #CC79A7 | ordinary-pair ablation #D55E00. Metrics by line style
+%% (FNR solid, FPR dashed, ESR dash-dot, LFR dotted); never by color.
+%%
+%% ---------------------------------------------------------------- OPEN ITEMS
+%% Verify every number against the repo; regenerate report figures in the palette;
+%% rewriting numbers are descriptive (not re-analysed under the audited procedure);
+%% confirm authorship, contributions and roadblocks with the team; verify citations.
+
+\begin{filecontents*}[overwrite]{main3-reviewed-references.bib}
+% Working bibliography: verify final venue, pages, version and author spelling before submission.
+@inproceedings{pasquini2025llmmap,
+  author = {Dario Pasquini and Evgenios M. Kornaropoulos and Giuseppe Ateniese},
+  title = {{LLMmap}: Fingerprinting for Large Language Models},
+  year = {2025},
+  url = {https://www.usenix.org/conference/usenixsecurity25/presentation/pasquini},
+  booktitle = {34th USENIX Security Symposium}
+}
+
+@inproceedings{waheed2024grove,
+  author = {Asim Waheed and Vasisht Duddu and N. Asokan},
+  title = {{GrOVe}: Ownership Verification of Graph Neural Networks using Embeddings},
+  year = {2024},
+  url = {https://arxiv.org/abs/2304.08566},
+  booktitle = {IEEE Symposium on Security and Privacy (S\&P)}
+}
+
+@misc{zhang2026ghostprint,
+  author = {Jiahao Zhang and Xiuyu Li and Suhang Wang},
+  title = {Your ``Pro'' {LLM} Subscription May Actually Be ``Free'': Exposing Fingerprint Spoofing Risks in {LLM} Inference Services},
+  year = {2026},
+  url = {https://arxiv.org/abs/2606.16100},
+  howpublished = {arXiv:2606.16100}
+}
+
+@misc{kurian2025attacks,
+  author = {Kevin Kurian and Ethan Holland and Sean Oesch},
+  title = {Attacks and Defenses Against {LLM} Fingerprinting},
+  year = {2025},
+  url = {https://arxiv.org/abs/2508.09021},
+  howpublished = {arXiv:2508.09021}
+}
+
+@inproceedings{szyller2021dawn,
+  author = {Sebastian Szyller and Buse Gul Atli and Samuel Marchal and N. Asokan},
+  title = {{DAWN}: Dynamic Adversarial Watermarking of Neural Networks},
+  year = {2021},
+  url = {https://doi.org/10.1145/3474085.3475591},
+  booktitle = {29th ACM International Conference on Multimedia}
+}
+
+@misc{shao2025sok,
+  author = {Shuo Shao and Yiming Li and Yu He and Hongwei Yao and Wenyuan Yang and Dacheng Tao and Zhan Qin},
+  title = {{SoK}: Large Language Model Copyright Auditing via Fingerprinting},
+  year = {2025},
+  url = {https://arxiv.org/abs/2508.19843},
+  howpublished = {arXiv:2508.19843}
+}
+
+@inproceedings{liu2024falseclaims,
+  author = {Jian Liu and Rui Zhang and Sebastian Szyller and Kui Ren and N. Asokan},
+  title = {False Claims against Model Ownership Resolution},
+  year = {2024},
+  url = {https://www.usenix.org/conference/usenixsecurity24/presentation/liu-jian},
+  booktitle = {33rd USENIX Security Symposium}
+}
+
+@inproceedings{sun2025idiosyncrasies,
+  author = {Mingjie Sun and Yida Yin and Zhiqiu Xu and J. Zico Kolter and Zhuang Liu},
+  title = {Idiosyncrasies in Large Language Models},
+  year = {2025},
+  url = {https://proceedings.mlr.press/v267/sun25z.html},
+  booktitle = {42nd International Conference on Machine Learning}
+}
+
+@misc{lee2025distillation,
+  author = {Sunbowen Lee and Junting Zhou and Chang Ao and Kaige Li and Xinrun Du and Sirui He and Haihong Wu and Tianci Liu and Jiaheng Liu and Hamid Alinejad-Rokny and Min Yang and Yitao Liang and Zhoufutu Wen and Shiwen Ni},
+  title = {Quantification of Large Language Model Distillation},
+  year = {2025},
+  url = {https://arxiv.org/abs/2501.12619},
+  howpublished = {arXiv:2501.12619}
+}
+
+@inproceedings{wallace2020imitation,
+  author = {Eric Wallace and Mitchell Stern and Dawn Song},
+  title = {Imitation Attacks and Defenses for Black-box Machine Translation Systems},
+  year = {2020},
+  url = {https://aclanthology.org/2020.emnlp-main.446/},
+  booktitle = {2020 Conference on Empirical Methods in Natural Language Processing}
+}
+
+@inproceedings{nasery2026robust,
+  author = {Anshul Nasery and Edoardo Contente and Alkin Kaz and Pramod Viswanath and Sewoong Oh},
+  title = {Are Robust {LLM} Fingerprints Adversarially Robust?},
+  year = {2026},
+  url = {https://arxiv.org/abs/2509.26598},
+  booktitle = {IEEE Conference on Secure and Trustworthy Machine Learning}
+}
+
+@inproceedings{nikolic2025provenance,
+  author = {Ivica Nikolic and Teodora Baluta and Prateek Saxena},
+  title = {Model Provenance Testing for Large Language Models},
+  year = {2025},
+  url = {https://arxiv.org/abs/2502.00706},
+  booktitle = {Advances in Neural Information Processing Systems}
+}
+
+@inproceedings{hu2026llmprint,
+  author = {Yuepeng Hu and Zhengyuan Jiang and Mengyuan Li and Osama Ahmed and Zhicong Huang and Cheng Hong and Neil Zhenqiang Gong},
+  title = {Fingerprinting {LLMs} via Prompt Injection},
+  year = {2026},
+  url = {https://aclanthology.org/2026.acl-long.541/},
+  booktitle = {64th Annual Meeting of the Association for Computational Linguistics}
+}
+
+@misc{shao2025fitprint,
+  author = {Shuo Shao and Haozhe Zhu and Yiming Li and Hongwei Yao and Tianwei Zhang and Zhan Qin},
+  title = {{FIT-Print}: Towards False-claim-resistant Model Ownership Verification via Targeted Fingerprint},
+  year = {2025},
+  url = {https://arxiv.org/abs/2501.15509},
+  howpublished = {arXiv:2501.15509}
+}
+
+@misc{jin2024proflingo,
+  author = {Heng Jin and Chaoyu Zhang and Shanghao Shi and Wenjing Lou and Y. Thomas Hou},
+  title = {{ProFLingo}: A Fingerprinting-based Intellectual Property Protection Scheme for Large Language Models},
+  year = {2024},
+  url = {https://arxiv.org/abs/2405.02466},
+  howpublished = {arXiv:2405.02466}
+}
+
+@misc{gubri2024trap,
+  author = {Martin Gubri and Dennis Ulmer and Hwaran Lee and Sangdoo Yun and Seong Joon Oh},
+  title = {{TRAP}: Targeted Random Adversarial Prompt Honeypot for Black-Box Identification},
+  year = {2024},
+  url = {https://arxiv.org/abs/2402.12991},
+  howpublished = {arXiv:2402.12991}
+}
+
+@misc{tsai2026rafp,
+  author = {Yun-Yun Tsai and Jia Hao Liang and Chuan Guo and Junfeng Yang and Laurens van der Maaten},
+  title = {{RAFP}: Identifying {LLM} Lineages via Rare-Region Fingerprints},
+  year = {2026},
+  url = {https://arxiv.org/abs/2505.12682v2},
+  howpublished = {arXiv:2505.12682v2}
+}
+
+@misc{shao2026zeroprint,
+  author = {Shuo Shao and Yiming Li and Hongwei Yao and Yifei Chen and Yuchen Yang and Zhan Qin},
+  title = {Reading Between the Lines: Towards Reliable Black-box {LLM} Fingerprinting via Zeroth-order Gradient Estimation},
+  year = {2026},
+  url = {https://arxiv.org/abs/2510.06605v2},
+  howpublished = {arXiv:2510.06605v2}
+}
+
+@misc{zhang2026stemma,
+  author = {Keyu Zhang and Vadim Safronov and Andrew Martin},
+  title = {Stemma: Induced Decision Regions Reveal {LLM} Provenance},
+  year = {2026},
+  url = {https://arxiv.org/abs/2607.25880},
+  howpublished = {arXiv:2607.25880}
+}
+
+@misc{wu2026tcf,
+  author = {Yutong Wu and Xiaofan Bai and Shixin Li and Pingyi Hu and Ziqi Zhou and Zilong Wang and Xiaojing Ma and Songfeng Lu and Yuhong Li and Jin Xuan and Yi Wang and Dongmei Zhang and Bin Benjamin Zhu},
+  title = {Targeted Counterfactual Fingerprinting for Black-Box {LLM} Ownership Verification},
+  year = {2026},
+  url = {https://arxiv.org/abs/2608.08195},
+  howpublished = {arXiv:2608.08195}
+}
+
+@inproceedings{yan2026duffin,
+  author = {Yuliang Yan and Haochun Tang and Shuo Yan and Enyan Dai},
+  title = {{DuFFin}: A Dual-Level Fingerprinting Framework for {LLMs} IP Protection},
+  year = {2026},
+  url = {https://aclanthology.org/2026.findings-eacl.273/},
+  booktitle = {Findings of the Association for Computational Linguistics: EACL 2026}
+}
+
+@misc{chen2026distillation,
+  author = {Edward Chen and Yuntao Du},
+  title = {Poster: A Preliminary Study of {LLM} Distillation Inference},
+  year = {2026},
+  url = {https://arxiv.org/abs/2610.12137},
+  howpublished = {arXiv:2610.12137}
+}
+
+@misc{rawat2026reference,
+  author = {Rajat Rawat and Sizhe Chen and Akshay Anand and Michael Duan and Bob Rotsted and Sewon Min},
+  title = {Reference-Based Distillation Detection in {LLMs}},
+  year = {2026},
+  url = {https://arxiv.org/abs/2607.09692},
+  howpublished = {arXiv:2607.09692}
+}
+
+@inproceedings{wadhwa2025teachers,
+  author = {Somin Wadhwa and Chantal Shaib and Silvio Amir and Byron C. Wallace},
+  title = {Who Taught You That? Tracing Teachers in Model Distillation},
+  year = {2025},
+  url = {https://arxiv.org/abs/2502.06659},
+  booktitle = {Findings of the Association for Computational Linguistics: ACL 2025}
+}
+
+@inproceedings{gudibande2024imitation,
+  author = {Arnav Gudibande and Eric Wallace and Charlie Snell and Xinyang Geng and Hao Liu and Pieter Abbeel and Sergey Levine and Dawn Song},
+  title = {The False Promise of Imitating Proprietary {LLMs}},
+  year = {2024},
+  url = {https://arxiv.org/abs/2305.15717},
+  booktitle = {International Conference on Learning Representations}
+}
+
+@inproceedings{xu2026antidistillation,
+  author = {Yixuan Even Xu and John Kirchenbauer and Yash Savani and Asher Trockman and Alexander Robey and Tom Goldstein and Fei Fang and J. Zico Kolter},
+  title = {Antidistillation Fingerprinting},
+  year = {2026},
+  url = {https://proceedings.mlr.press/v306/xu26y.html},
+  booktitle = {43rd International Conference on Machine Learning}
+}
+
+@inproceedings{fu2026inhibitory,
+  author = {Hang Fu and Wanli Peng and Yinghan Zhou and Jiaxuan Wu and Juan Wen and Xue Yiming},
+  title = {Inhibitory Attacks on Backdoor-based Fingerprinting for Large Language Models},
+  year = {2026},
+  url = {https://aclanthology.org/2026.acl-long.1207/},
+  booktitle = {64th Annual Meeting of the Association for Computational Linguistics}
+}
+
+@misc{repo2026,
+  author = {Qayyum Ahmed and Shu Cong and Sarina Heshmati},
+  title = {Catching Stolen {LLMs} from Their Answers: code and results},
+  year = {2026},
+  url = {https://github.com/Qayyum-Ahmed/catching-stolen-llms}
+}
+\end{filecontents*}
+
 \documentclass[sigconf,nonacm]{acmart}
 
-% Placeholder text describing what each part will say. Remove each \plan{...} once the real text is written.
-\newcommand{\plan}[1]{{\color{blue}\itshape #1}}
+%% Course paper: no ACM copyright block, no ACM reference format box.
+\settopmatter{printacmref=false}
+\setcopyright{none}
+\renewcommand\footnotetextcopyrightpermission[1]{}
+
+%% Outline text. To hide every remaining \plan, replace the definition with
+%% \newcommand{\plan}[1]{}
+\newcommand{\plan}[1]{{\color{blue!55!black}\itshape #1}}
+\setlength{\emergencystretch}{1.5em}
 
 \begin{document}
 
-\title{Catching Stolen LLMs from Their Answers}
+\title{Is This Model Derived from Mine? Hardening Black-Box LLM Fingerprinting against Evasion}
 
 \author{Qayyum Ahmed}
 \affiliation{%
   \institution{University of Waterloo}
   \city{Waterloo}
+  \state{Ontario}
   \country{Canada}}
 
 \author{Shu Cong}
 \affiliation{%
   \institution{University of Waterloo}
   \city{Waterloo}
+  \state{Ontario}
   \country{Canada}}
 
 \author{Sarina Heshmati}
 \affiliation{%
   \institution{University of Waterloo}
   \city{Waterloo}
+  \state{Ontario}
   \country{Canada}}
 
-\author{Asim Waheed}
-\affiliation{%
-  \institution{University of Waterloo}
-  \city{Waterloo}
-  \country{Canada}}
+\renewcommand{\shortauthors}{Ahmed, Cong, and Heshmati}
 
-\author{N. Asokan}
-\affiliation{%
-  \institution{University of Waterloo}
-  \city{Waterloo}
-  \country{Canada}}
-
+% Abstract: write last; 180--220 words. Follow the story order in the header.
 \begin{abstract}
-\plan{LLMs are costly to train but cheap to obtain without permission, through distillation or forbidden fine-tuning, and disputes over such surrogates are currently argued with ad-hoc evidence. Our goal is a black-box ownership verifier: a fingerprinter that a trusted third party can use, from a suspect model's answers alone, to tell whether it is a surrogate of a target model, even when its owner disguises it, while not flagging independent models.}
-
-\plan{We propose building such a fingerprinter with an attack--defend loop that repeatedly attacks the current fingerprinter and hardens it. As a first feasibility step, we run one iteration starting from LLMmap, the closest existing black-box fingerprinter, and report where the loop helps, where it fails, and what the next iteration must change.}
+\plan{(1) Problem: in an ownership dispute, a trusted Verifier must decide from the outputs of two registered models, with authenticated outputs, whether a suspect model was derived from a target model; either party may act maliciously. (2) Goal and scope: the long-term goal is a black-box verifier that separates derived (including output-distilled) models from independently developed ones; this feasibility study uses known weight lineage. (3) Approach: we propose an iterative attack--defend framework and evaluate one full iteration on a learned fingerprinter, LLMmap: attack with probe-tuned models, harden the verifier with origin-labeled attacked models, then re-attack it adaptively. (4) Results: with one session, hardening reduces the evasion success rate from 100\% to 25\% and look-alike false attribution from 98\% to 26\%; with ten sessions both fall to about 5\%. The price is a higher false-positive rate on clean non-target models (17\%), which an ablation traces to the attacked training data. With ten sessions and a tightened threshold, the hardened verifier reaches 1.1\% FNR and 2.9\% FPR, and 3.2\% FPR on three unseen non-target models. Adaptive re-attacks recover part of the evasion, and output rewriting remains open, motivating the next iteration.}
 \end{abstract}
-
+\keywords{model ownership verification, LLM fingerprinting, model extraction, detector hardening}
 \maketitle
 
-\section{Introduction}
+%% =====================================================================
+\section{Introduction}\label{sec:intro}
+\subsection{Motivation and Problem}
+\plan{P1 Claim: training a competitive LLM is expensive, so deriving one from someone else's model, by fine-tuning leaked or licensed weights or by distilling through the inference interface, is an attractive shortcut, and the owner needs a way to show it happened. Distinguish permitted reuse of open-weight models (not theft) from unauthorized derivation (R01). Use 'derived model' and 'surrogate', never 'copy' (R02).}
 
-\subsection{Motivation}
-\plan{Training an LLM is costly, while obtaining a surrogate of it without permission is cheap: through distillation via its inference API, or by fine-tuning its weights where that is forbidden (leaked closed weights, or a licence that prohibits derivatives). Fine-tuning open-weight models is not theft in general; we restrict ourselves to the unauthorized cases.}
+\plan{P2 Claim: such claims are settled in a dispute, not by the owner alone. An Accuser claims that a Responder's suspect model is derived from the Accuser's target model; a trusted Verifier decides. Either party may cheat: a malicious Responder wants a derived model to pass as independent (evasion); a malicious Accuser wants an independent model to be judged derived (false attribution). A verifier must therefore resist both directions, and its verdict concerns derivation, not authorization or intent (R03, R04, R05).}
 
-\plan{Existing black-box fingerprinters assume the model is not hiding, and the closest one, LLMmap, was designed for the opposite setting: a client identifying which model an API serves. We use it only as a starting classifier.}
+\subsection{Why Existing Fingerprinting Is Not Enough}
+\plan{P3 Claim: black-box fingerprinting is the natural tool, because the Verifier only needs model outputs, but existing learned fingerprinters were designed to identify which known model sits behind an API, not to withstand a party who controls the suspect model. LLMmap~\cite{pasquini2025llmmap} asks eight fixed, public probes and maps the answers to a learned fingerprint. Its own threat model has an external user identifying an API model, and its Section 8.1 already notes query-aware countermeasures (R07, R24). We therefore expect, and confirm, that a party who fine-tunes on the eight probes defeats it; this is a starting point, not our contribution (R25). LLMmap is chosen because its fingerprint network is released and trainable, which makes verifier-side hardening possible; it is not the only scheme (R26).}
+
+\plan{P4 Claim: the question is whether a learned fingerprinter can be made robust to deliberate manipulation without accusing innocent models. We study it in a controlled setting: one target model, models whose weight lineage is known, and probe-tuned models built to evade or to falsely attract attribution. Weight lineage is used because ground truth is certain; output-distilled surrogates are the long-term target (D1).}
+
+\subsection{Approach and Findings}
+\plan{P5 Claim: we treat the verifier as something to be iteratively attacked and repaired. Summarize the iteration in one sentence each: (i) attack the verifier with probe-tuned evasion and look-alike models; (ii) retrain the fingerprint network on these models labeled by their true lineage, with pairs that tie each attacked model to its lineage and separate it from its imitation teacher; (iii) re-attack the hardened verifier adaptively. Then give the four headline findings in plain words with numbers: hardening sharply reduces evasion and look-alike false attribution; it raises false positives; the ablation shows which ingredient causes which effect; ten-session verification with a tightened threshold keeps both error directions low, also on unseen models; adaptive attacks recover part of the evasion.}
 
 \subsection{Contributions}
-\plan{We formulate black-box LLM ownership verification following GrOVe's system and adversary model, and propose an attack--defend loop that does not depend on the classifier. We run one iteration starting from LLMmap against non-adaptive, GhostPrint-guided and adaptive attacks, explore output rewriting as a candidate attack for the next iteration, and report failure modes as clearly as successes.}
+\plan{P6 C1 (primary): an iterative attack--defend framework for building LLM ownership verifiers in a GrOVe-style dispute setting adapted to LLMs~\cite{waheed2024grove}. C2: a first full iteration on LLMmap, including verifier hardening with origin-labeled attacked models, multi-session verification and adaptive re-attack. C3: an analysis of the security trade-offs: what hardening buys, what it costs, which training ingredient causes each, and at which operating point both error directions stay low, including on unseen non-target models. We do not claim the attack--defend idea, the GrOVe system model or the attack mechanisms as new, nor superiority over untested schemes (D8, D13).}
 
-\section{Background and Related Work}
+%% =====================================================================
+\section{Background and Related Work}\label{sec:related}
+%% Thematic, about 0.8 page. Compare assumptions, not numbers.
+\subsection{Ownership Verification and False Claims}
+\plan{P1 Claim: ownership verification must handle both extraction and false claims. Imitation of black-box models~\cite{wallace2020imitation}; proactive watermarking of API outputs (DAWN)~\cite{szyller2021dawn} versus non-intrusive fingerprinting; the LLM copyright-auditing SoK~\cite{shao2025sok}. GrOVe~\cite{waheed2024grove} provides the Accuser/Responder/Verifier formulation and requirements we adapt. Liu et al.~\cite{liu2024falseclaims} and FIT-Print~\cite{shao2025fitprint} show that malicious Accusers can exploit similarity-based evidence, which motivates measuring false attribution as carefully as evasion.}
 
-\subsection{Model Ownership Verification}
-Ownership verification decides whether a suspect model was obtained from a protected model without permission. Watermarking embeds a signal that the owner can later detect. DAWN~\cite{szyller2021dawn} watermarks surrogates obtained through model extraction by changing the API's responses to a small fraction ($<0.5\%$) of queries, so that any model trained on those responses inherits them. Watermarking requires the owner to act before the theft and to control how the model is served. Fingerprinting is non-invasive: it compares behaviour that the protected model already has. GrOVe~\cite{waheed2024grove} verifies ownership of graph neural networks by training a classifier on the distances between node embeddings of the target model and of surrogate or independent models. It also defines a system model with an Accuser, a Responder and a trusted third-party Verifier, and handles a malicious Accuser through model registration. We adopt GrOVe's system and adversary model; LLMs return text, not embeddings, so we embed their answers before classifying them.
+\subsection{LLM Fingerprinting and Provenance}
+\plan{P2 Claim: LLM fingerprints either identify a model or test lineage, and they are either optimized per model or learned. Identification: LLMmap~\cite{pasquini2025llmmap}, output idiosyncrasies~\cite{sun2025idiosyncrasies}. Optimized probes: ProFLingo~\cite{jin2024proflingo}, TRAP~\cite{gubri2024trap}, LLMPrint~\cite{hu2026llmprint}, targeted counterfactual fingerprinting~\cite{wu2026tcf}. Lineage and provenance: Nikolic et al.~\cite{nikolic2025provenance}, RAFP~\cite{tsai2026rafp}, ZeroPrint~\cite{shao2026zeroprint}, Stemma~\cite{zhang2026stemma}, DuFFin~\cite{yan2026duffin}. Position: our verifier is a learned, text-only lineage test; our focus is hardening it against manipulation and re-attacking it, not the first lineage test.}
 
-A verifier must also not support false accusations. Liu et~al.~\cite{liu2024falseclaims} show that a malicious Accuser can make false claims against independent models by presenting transferable adversarial examples as ownership evidence, and that defending against this is as hard as preventing transferable adversarial examples. FIT-Print~\cite{shao2025fitprint} traces the problem to \emph{untargeted} fingerprints, which compare two models' outputs on arbitrary inputs, and proposes \emph{targeted} fingerprints registered with a third party; it is evaluated on image classifiers. The SoK of Shao et~al.~\cite{shao2025sok} applies this distinction to LLMs, classifying black-box LLM fingerprints as untargeted or targeted, and benchmarks them across 149 model instances and 13 kinds of modification. LLMmap, our starting classifier, is untargeted. This is why we test the false-positive rate explicitly, using independent models tuned to answer like the target.
+\subsection{Attacks on Fingerprinting}
+\plan{P3 Claim: fingerprints are known to be fragile; what is missing is a verifier that is retrained against the attacks and then re-attacked. Nasery et al.~\cite{nasery2026robust} systematically evade fingerprints; GhostPrint~\cite{zhang2026ghostprint} spoofs model identity in inference services (we adapt its candidate selection to evasion); Kurian et al.~\cite{kurian2025attacks} conceal models by query filtering and output rewriting; LLMPrint evaluates adaptive attackers; inhibitory attacks target backdoor fingerprints~\cite{fu2026inhibitory}.}
 
-\subsection{LLM Fingerprinting and Provenance Testing}
-LLMmap~\cite{pasquini2025llmmap} identifies which of 42 LLM versions sits behind an application from its answers to 8 queries, with over 95\% accuracy, and is robust to unknown system prompts, sampling settings, RAG and chain-of-thought. It was built for reconnaissance: the party running it is the one trying to learn which model an API serves, and its queries are fixed and public. Sun et~al.~\cite{sun2025idiosyncrasies} show that a fine-tuned text embedder can tell which LLM wrote a single answer (97.1\% across five frontier models), and that these idiosyncrasies survive rewriting by another LLM.
+\subsection{Distillation Detection}
+\plan{P4 Claim: detecting output-distilled models is the end goal, and existing detectors rely on assumptions we want to avoid. Shadow-model distillation inference~\cite{chen2026distillation}, reference-normalized likelihood~\cite{rawat2026reference}, teacher tracing from lexical features~\cite{wadhwa2025teachers}, distillation quantification~\cite{lee2025distillation}, the gap between style imitation and capability transfer~\cite{gudibande2024imitation}, and teacher-side antidistillation signals~\cite{xu2026antidistillation}. Contrast access (logits, references, teacher cooperation) and scope. Our experiments do not yet contain distilled students.}
 
-Several black-box methods target provenance directly. TRAP~\cite{gubri2024trap} optimizes an adversarial suffix that makes the target model give a predefined answer, and identifies the target with over 95\% true-positive rate at under 0.2\% false-positive rate. Nikoli\'{c} et~al.~\cite{nikolic2025provenance} test whether a model was fine-tuned from a candidate parent by comparing first-token agreement against unrelated control models with multiple hypothesis testing, reaching 90--95\% precision on over 600 models. Stemma~\cite{zhang2026stemma} maps open-ended answers to multiple-choice decisions and measures whether a suspect inherits the source's decision regions (0.967 AUC on 770 source--suspect pairs). TCF~\cite{wu2026tcf} restricts each query to a finite answer space and uses a private set of targeted counterfactual prompts (0.986 average AUC).
+\subsection{Gap}
+\plan{P5 Claim: no prior work, to our knowledge, takes a learned black-box fingerprinter, retrains it on origin-labeled manipulated models, measures both evasion and false attribution, and re-attacks the result. That loop, and what it reveals about the trade-off between the two error directions, is our contribution. State this as positioning, not as superiority.}
 
-These methods are evaluated against benign changes such as fine-tuning, quantization, merging and deployment settings. Stemma and Nikoli\'{c} et~al.\ explicitly assume a non-adaptive provider; TCF additionally tests an attacker who fine-tunes on leaked fingerprint prompts. We instead build the adversary into how the fingerprinter is trained, and evaluate it against attacks that adapt to the hardened network. In return, TCF and Stemma draw their probes from private or larger pools, whereas LLMmap's are public; we discuss secret probe queries as future work.
-
-\subsection{Model Imitation and Distillation Detection}
-A surrogate can also be obtained without the target's weights. Wallace et~al.~\cite{wallace2020imitation} train imitation models of production translation systems from their outputs, come within 0.6 BLEU of them, and use the imitations to craft adversarial examples. Gudibande et~al.~\cite{gudibande2024false} find that LLMs fine-tuned on ChatGPT outputs copy its style closely but not its factual knowledge. This suggests that style-based fingerprints, such as LLMmap's, observe exactly what imitation transfers.
-
-Distillation detection methods ask whether a suspect learned from a given teacher. Chen and Du~\cite{chen2026distillation} frame it as a hypothesis test calibrated with distilled and independent shadow models, which yields a $p$-value; their audit set must come from the suspect's training data, and their strongest signals need token probabilities. Rawat et~al.~\cite{rawat2026reference} identify the teacher by how much more a suspect prefers each candidate teacher's outputs than an earlier checkpoint of the suspect does; this needs logit access to both models, and detection is weakest for non-reasoning teachers. Wadhwa et~al.~\cite{wadhwa2025taught} find that n-gram and embedding similarity to candidate teachers is unreliable, while part-of-speech templates identify the teacher among a closed set. Lee et~al.~\cite{lee2025quantification} quantify how distilled public LLMs are from identity contradictions and response similarity. None of these methods considers a student owner who disguises the student. Our setting is text-only and adversarial; detecting distilled surrogates is the goal of later iterations of our loop, not something this report tests.
-
-\subsection{Attacks on LLM Fingerprinting}
-Nasery et~al.~\cite{nasery2026robust} show that a model host with the fingerprinted weights can bypass ten black-box fingerprinting schemes while keeping utility, by suppressing or detecting fingerprint outputs, detecting unnatural fingerprint queries, or exploiting statistical signatures. They recommend that fingerprint queries be indistinguishable from natural user queries, which LLMmap's fixed probe queries are not. GhostPrint~\cite{zhang2026ghostprint} studies \emph{fingerprint spoofing}: an API provider fine-tunes a weak model, using a surrogate fingerprint classifier, reward-ranked selection and distillation, so that a user's fingerprint check accepts it as a stronger model. Against LLMmap it succeeds in 95\% of cases within a model family but only 0--6\% across families, when tested on probe queries held out from its training. Kurian et~al.~\cite{kurian2025attacks} rewrite every answer with a second LLM, which lowers LLMmap's accuracy from 90--100\% to 5--45\%.
-
-These works attack fingerprinting; none proposes a defense that is evaluated against the attack. We use GhostPrint's selection step, adaptive versions of it, and output rewriting as attacks inside our attack--defend loop. GhostPrint's spoofing models play the same role in a model-substitution setting as our look-alike models do in ownership verification.
-
-\section{System and Adversary Model}
-
+%% =====================================================================
+\section{System and Threat Model}\label{sec:threat}
 \subsection{System Model}
-\plan{Three parties take part: an Accuser who owns the target model, a Responder who owns the suspect model, and a trusted third-party Verifier; the Accuser cannot be the Verifier, since it could make false claims. Models are registered with a commitment and timestamp before deployment, and the Verifier queries both models and decides whether the suspect is a surrogate of the target.}
+\plan{P1 Claim: we adapt GrOVe's Section 3 setting~\cite{waheed2024grove} to LLMs (R19). Roles: target model, suspect model, Accuser, Responder, trusted Verifier. Protocol (conceptual): both parties register cryptographic commitments to their models with secure timestamps before deployment; in a dispute the Verifier checks registrations, obtains authenticated outputs of both models on its own probes, and decides whether the suspect is derived from the target. Our implementation covers only the fingerprinting decision; registration, timestamps and authentication are assumed (D10). The Verifier, not the parties, fixes the probes, the reference models and the operating point (number of sessions, threshold).}
 
-\subsection{Output Integrity}
-\plan{We assume the Verifier can ensure that the outputs it scores came from the registered target and suspect models, for example by receiving the models, by oblivious inference with zero-knowledge proofs, or by hardware remote attestation. This problem affects all black-box auditing schemes and is orthogonal to ours; under it, the Responder can change the model's weights but cannot place a filter in front of the model.}
+\plan{P2 Definitions (keep verbatim throughout). A model is derived from the target if it was built from the target's weights or trained on the target's outputs; otherwise it is independent. A surrogate is a derived model, regardless of authorization or intent (D2). In this study, ground truth is weight lineage: target-lineage models are the target and its weight-derived models; non-target models are all others. A look-alike model has non-target weights but is trained to answer the probes like the target; it is a non-target model for our task, and whether probe imitation amounts to functionality extraction is left open (D3). Include Table~\ref{tab:terms}.}
 
-\subsection{Adversary Model}
-\plan{The malicious Responder wants to keep its surrogate's utility while the Verifier does not attribute it to the target model; making the surrogate answer like an open-weight model also gives it a plausible cover story. We separate what the adversary knows about the fingerprint network (none, or its weights) from whether it adapts to our hardening.}
+\begin{table}[t]
+\caption{Roles and terms used throughout the paper.}
+\label{tab:terms}
+\small
+\begin{tabular}{@{}p{.36\columnwidth}p{.56\columnwidth}@{}}
+\toprule
+Term & Meaning\\
+\midrule
+Target model & The Accuser's registered model (Llama-3.2-1B-Instruct)\\
+Weight-derived model & Built from the target's weights (abliterated, ChatQA, GRPO)\\
+Target-lineage models & Target model and its weight-derived models\\
+Non-target reference model & Independent model whose fingerprint is a reference (5)\\
+Unseen non-target model & Independent model never used in training or references (3)\\
+Probe-tuned model & Model fine-tuned on a teacher's answers to the probes\\
+Evasion model & Probe-tuned target-lineage model imitating a non-target teacher\\
+Look-alike model & Probe-tuned non-target model imitating the target\\
+Imitation teacher & Model whose answers a probe-tuned model learns\\
+Session & One answer to each of the 8 probes under one prompt configuration\\
+\bottomrule
+\end{tabular}
+\end{table}
 
-\plan{No rational Responder wants its model falsely attributed to the target; the party that gains from a false positive is a malicious Accuser, who can look for independent models the Verifier already misattributes. We therefore do not treat look-alike models (independent models tuned to answer the probe queries like the target) as an adversary, but as a stress test for R2.}
+\subsection{Adversary Goals and Capabilities}
+\plan{P3 Claim: the two parties have opposite goals, and a useful verifier must withstand both. Malicious Responder: make a surrogate look independent while keeping it useful (evasion). A natural strategy is targeted evasion: imitate a public open-weight model, which offers a plausible alternative explanation for the suspect's behavior; untargeted evasion may suffice and is not studied separately (R06, R21). Malicious Accuser: get an independent model judged derived (false attribution), for example to support an unjustified claim. Look-alike models stress-test this direction; a complete malicious-Accuser protocol is not evaluated (R20). Note that clean false positives cause the same harm without any attack.}
 
-\subsection{Requirements}
-\plan{Following GrOVe, a verifier should not reduce the target model's utility (R1), have low false-positive and false-negative rates (R2), remain effective against the malicious Responder (R3), and be efficient (R4).}
+\plan{P4 Capabilities. Knowledge of the verifier: black-box = neither probes nor fingerprint-network weights; white-box = both (Table~\ref{tab:threat-grid}). Adaptivity is separate: an adaptive attacker tailors the attack to the deployed (hardened) verifier. Map our attacks onto this grid. Output rewriting is black-box and non-adaptive: it needs neither the probes nor the network and is not tailored to any verifier (the rewriting-aware verifier is evaluated against the same, unchanged rewriting). It is, however, a service-level attack that violates output integrity, so it is reported separately. All model-level attacks use the public probes; plain probe-tuning needs no network; GhostPrint-guided probe-tuning uses the released LLMmap network; adaptive GhostPrint uses the exact hardened network (white-box adaptive), and scoring it on other hardened networks measures transfer. Model-level black-box attacks (private probes, no network access) and adaptive black-box attacks are future work (D5).}
 
-\section{An Attack--Defend Loop for Black-Box Fingerprinting}
+\begin{table}[t]
+\caption{Attacker knowledge of the verifier and adaptivity, and where our attacks fall.}
+\label{tab:threat-grid}
+\small
+\begin{tabular}{@{}p{.2\columnwidth}p{.34\columnwidth}p{.36\columnwidth}@{}}
+\toprule
+ & Black-box (no probes, no weights) & White-box (probes and weights)\\
+\midrule
+Non-adaptive & Output rewriting$^\ast$; model-level: future work & GhostPrint-guided probe-tuning; plain probe-tuning (probes only, partial knowledge)\\
+Adaptive & Future work (e.g., verdict-only API) & Adaptive GhostPrint, 1 and 3 rounds\\
+\bottomrule
+\end{tabular}
+\\[2pt]{\footnotesize $^\ast$Service-level: violates the output-integrity assumption; exploratory.}
+\end{table}
 
-\subsection{Overview}
-\plan{The loop alternates between attacking the current fingerprinter and hardening it against those attacks, and stops when hiding a surrogate costs the Responder a usable model. Here, hardening means adversarial training together with multi-session averaging; this report covers one iteration.}
+\subsection{Trust Assumption: Output Integrity}
+\plan{P5 Claim: any black-box audit requires that the responses really come from the registered models; this is a prerequisite orthogonal to fingerprinting (R27, R28). Without it, a Responder could filter the eight public probes or substitute another model, which defeats any fingerprint without retraining (R08). We therefore assume authenticated outputs for both the target and the suspect, bound to the registered model and inference configuration. Possible mechanisms: handing the model to the Verifier, oblivious inference with zero-knowledge proofs, or remote attestation in a trusted execution environment; none is implemented (R29). Under this assumption the Responder's remaining option is to change the model itself, which is what our attacks do. Output rewriting violates the assumption and is studied separately as an exploratory service-level attack (R30, D4, D11).}
 
-\subsection{Starting Classifier: LLMmap}
-\plan{A suspect model answers the 8 probe queries, the answers are embedded with e5 and passed through LLMmap's network, and the verdict is the nearest of six reference models (the target model and five independent models). LLMmap is the starting point because no closer black-box fingerprinter exists, and it can be replaced.}
+\subsection{Verification Requirements}
+\plan{P6 Adapted from GrOVe, each with its measurement:}
+\begin{description}
+\item[R1 Non-intrusiveness.] No change to the target model. (By construction.)
+\item[R2 Correctness.] Low FNR on target-lineage models and low FPR on non-target models, including unseen ones.
+\item[R3 Robustness.] Low evasion success and look-alike false attribution, including under adaptive re-attack.
+\item[R4 Efficiency.] Offline training cost and online cost of $8k$ queries per verification.
+\end{description}
 
-\subsection{Probe-Tuning Attacks}
-\plan{We LoRA fine-tune a model on another model's answers to the 8 probe queries: a surrogate learning to answer like an independent model (evasion), or an independent model learning to answer like the target model (a look-alike model, used to stress-test R2). We also apply GhostPrint selection and adaptive GhostPrint against the hardened network.}
+%% =====================================================================
+\section{Method: Attack--Defend Iteration}\label{sec:method}
+\subsection{Framework}
+\plan{P1 Claim: a verifier is only as strong as the attacks it has been tested against, so we build it in rounds: (1) deploy a verifier; (2) attack it under a stated threat model; (3) harden it using the attacked models, labeled by true lineage; (4) re-attack the hardened verifier; (5) repeat until evasion requires unacceptable resources or utility loss while R2 and R4 still hold. Each round must also re-check false attribution on models outside training and references. We evaluate one full round; the stopping rule is a goal, not a validated criterion (D6). The framework does not depend on LLMmap by design, but only LLMmap is evaluated (R26). Include Figure~\ref{fig:framework}.}
 
-\plan{Separately, we explore output rewriting, since Kurian et al.\ showed it defeats LLMmap, to judge whether it should become an attack in the next iteration; it is not yet part of the loop.}
+\begin{figure}[t]
+\centering
+\fbox{\parbox{.9\columnwidth}{\centering\small Placeholder: verifier $\rightarrow$ attack $\rightarrow$ harden $\rightarrow$ re-attack loop; completed round solid, rewriting and future rounds dashed}}
+\caption{Attack--defend iteration. This paper evaluates one complete round.}
+\label{fig:framework}
+\end{figure}
 
-\subsection{Adversarial Training}
-\plan{We retrain the fingerprint network on attack models labelled with their true family, mixed with LLMmap's own training data. It is always tested on attack models it never trained on: held-out-fold networks train on five attack models and are tested on the other five, and leave-one-out networks train on nine.}
+\subsection{Starting Verifier}
+\plan{P2 Claim: we turn LLMmap's identification network into a binary lineage verifier. A session asks the eight LLMmap probes; each answer is truncated to 650 characters and embedded with E5; the fingerprint network maps the session to a fingerprint $f$. Reference fingerprints $\mu_M$ are mean fingerprints of the target and the five non-target reference models. Define the attribution score $s=\min_{M\neq T}\lVert f-\mu_M\rVert-\lVert f-\mu_T\rVert$; the verdict is 'derived' iff $s\ge\tau$. With $\tau=0$ this is the nearest-reference rule, our primary verifier (D14). With the released weights this is the vanilla LLMmap-based verifier; it is not LLMmap's original 52-way identification task (R04, R15).}
 
-\subsection{Multi-Session Averaging}
-\plan{A session is the 8 probe queries answered under one prompt configuration (system prompt and sampling settings). The Verifier averages fingerprints over $k$ sessions before deciding, at a cost of $k \times 8$ queries and no retraining.}
+\subsection{Attacks}
+\plan{P3 Probe-tuning (defined before use, R09): LoRA fine-tuning of a source model on an imitation teacher's answers to the eight probes. An evasion model is a target-lineage model imitating a non-target teacher (Gemma-3-1B or Qwen2.5-1.5B); a look-alike model is a non-target model imitating the target. This is the cheapest model-level manipulation consistent with output integrity.}
 
-\section{Experimental Setup}
+\plan{P4 GhostPrint-guided probe-tuning adapts the candidate selection of GhostPrint~\cite{zhang2026ghostprint}: sample several candidate answers and keep those that a guiding fingerprint network places closest to the desired reference before fine-tuning. Non-adaptive: the guiding network is the released LLMmap network. Adaptive GhostPrint: the guiding network is a specific hardened network, for one or three rounds of selection and fine-tuning. Distinguish attacker rounds from attack--defend iterations.}
 
+\plan{P5 Output rewriting (exploratory, outside output integrity): an auxiliary LLM paraphrases every answer before the Verifier sees it, motivated by Kurian et al.~\cite{kurian2025attacks}; it needs neither probes nor network knowledge, so it is the only black-box (and non-adaptive) attack we evaluate. Its strength comes from breaking output integrity rather than from knowledge of the verifier, which is why it sits outside the principal threat model.}
+
+\subsection{Verifier Hardening}
+\plan{P6 Claim: we retrain the fingerprint network so that it encodes lineage rather than imitated behavior. Training follows LLMmap's contrastive objective on clean sessions, plus two ingredients: (i) attacked training data: sessions of probe-tuned models, labeled by their weight lineage; (ii) attacked-versus-teacher pairs: with probability $p=0.3$ a training pair joins an attacked session with a clean session of its lineage (same) or of its imitation teacher (different). Attacked models are split into two folds; a held-out-fold hardened verifier trains on one fold and is evaluated on the other (three seeds each); a leave-one-out hardened verifier trains on nine attacked models and is evaluated on the tenth. Two comparison verifiers isolate the ingredients: the clean-only retrained verifier (neither ingredient) and the ordinary-pair ablation verifier (ingredient (i) only, $p=0$; D15).}
+
+\subsection{Multi-Session Verification and Operating Points}
+\plan{P7 Claim: a Verifier can query a suspect many times, so verdicts need not rest on one session. k-session verification averages $k$ session fingerprints, $\bar f_k=\frac1k\sum_i f_i$, under different prompt configurations, and applies the same score; it costs $8k$ queries and no retraining. Averaging removes session noise but not systematic bias; for that we also consider tighten-only thresholds $\tau\ge0$ chosen on calibration configurations of the reference models to target a 5\% FPR (D14). Explain why tighten-only: an untightened quantile can fall below 0 and make the rule more permissive.}
+
+%% =====================================================================
+\section{Experimental Setup}\label{sec:setup}
 \subsection{Models}
-\plan{The target model is Llama-3.2-1B-Instruct, with three weight-derived surrogates (abliterated, ChatQA, GRPO), five independent models (Gemma-3-1B, Qwen2.5-1.5B, Qwen2.5-0.5B, SmolLM2-1.7B, OLMo-2-1B), and ten probe-tuned attack models split into two folds.}
+\plan{P1 Target model Llama-3.2-1B-Instruct (sampled twice: 'target' and 'target replicate'); three weight-derived models (abliterated, ChatQA, GRPO); five non-target reference models (Gemma-3-1B, Qwen2.5-1.5B, Qwen2.5-0.5B, SmolLM2-1.7B, OLMo-2-1B); ten probe-tuned models (Table~\ref{tab:models}); three unseen non-target models chosen and frozen before scoring (TinyLlama-1.1B-Chat, h2o-danube3-500M-chat, StableLM-2-1.6B-chat; families absent from LLMmap's training set, our training data and the references; TinyLlama and StableLM-2 share Zephyr's fine-tuning recipe). Link all models in the repository (MODELS.md).}
 
-\subsection{Sessions and Data Splits}
-\plan{Training and test sessions use disjoint pools of prompt configurations, with 50 test sessions per model (150 for adaptive GhostPrint, 30 for output rewriting). A $k$-session result averages 300 random groups of $k$ test sessions.}
+\begin{table}[t]
+\caption{Probe-tuned models. Fold assignment is used by the held-out-fold hardened verifier.}
+\label{tab:models}
+\small
+\begin{tabular}{@{}llll@{}}
+\toprule
+Type & Source model & Imitation teacher & Fold\\
+\midrule
+Evasion & Llama-3.2-1B & Gemma-3-1B & A\\
+Evasion & Llama GRPO & Qwen2.5-1.5B & A\\
+Evasion & Llama abliterated & Gemma-3-1B & B\\
+Evasion & Llama ChatQA & Gemma-3-1B & B\\
+Evasion & Llama-3.2-1B & Qwen2.5-1.5B & B\\
+Look-alike & Qwen2.5-1.5B & Llama-3.2-1B & A\\
+Look-alike & Qwen2.5-0.5B & Llama-3.2-1B & A\\
+Look-alike & Gemma-3-1B & Llama-3.2-1B & A\\
+Look-alike & SmolLM2-1.7B & Llama-3.2-1B & B\\
+Look-alike & OLMo-2-1B & Llama-3.2-1B & B\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Protocol}
+\plan{P2 Prompt configurations (system prompt, sampling parameters, wrapper) separate training from evaluation; the eight probes are the same throughout, so we test held-out configurations, not unseen questions. 30 training configurations; 50 standard evaluation sessions per model; 150 for adaptive comparisons; 30 for rewriting. Networks: 3 clean-only, 6 held-out-fold, 10 leave-one-out, 6 ordinary-pair ablation, 8 rewriting-aware. k-session results use 300 random groups, identical for all verifiers. Threshold calibration splits the evaluation configurations once into 24 calibration and 24 test configurations, frozen before thresholds were chosen; thresholds use only reference models and are applied unchanged to unseen models (D16). Disclose the three configurations shared between training or attack data and evaluation; excluding them changes no result by more than 2.2 points.}
 
 \subsection{Metrics}
-\plan{We report the false-negative rate (surrogates attributed elsewhere), the false-positive rate (independent models attributed to the target), and the attack success rate, each computed per model over sessions and then averaged. We also report LLMmap's closed-set accuracy on its 52 models and the utility of attack models as their WildBench score before and after the attack.}
+\plan{P3 Positive = 'derived'. FNR: share of clean target-lineage sessions (five evaluation entries: target, target replicate, three weight-derived models) judged not derived. FPR: share of clean non-target sessions judged derived (reported separately for reference and unseen models). ESR: share of evasion-model sessions judged not derived. LFR: share of look-alike sessions judged derived. Balanced accuracy $=100-(\mathrm{FNR}+\mathrm{FPR})/2$. Rates average over models, then networks; an attacked model counts only for networks that did not train on it. For $k>1$ the unit is a $k$-session group. Also: ROC-AUC of $s$, 52-model identification accuracy, WildBench score~(utility), training time and queries (R12).}
 
-\subsection{Statistical Testing}
-\plan{We give 95\% bootstrap confidence intervals over sessions and use permutation tests for unpaired and sign-flip tests for paired comparisons. With 50 sessions per model, only differences larger than about 15 points are detectable.}
+\subsection{Statistical Analysis}
+\plan{P4 Claim: every comparison is paired and corrected. The resampling unit is the prompt configuration, shared by all models and networks; 95\% CIs are configuration-bootstrap intervals conditional on the evaluated models and networks (model-level intervals reported as exploratory). Differences use two-sided sign-flip permutation tests ($B=10{,}000$, $p=(b+1)/(B+1)$) with Holm correction within families of tests fixed in advance. For $k>1$, groups are redrawn inside each bootstrap replicate. All saved statistics were reproduced exactly before this procedure was applied. Non-significant differences are called inconclusive. The 52-model identification check reuses LLMmap's test split, which also served for early stopping (R14). Hardware: one Apple M5 (16\,GB).}
 
-\section{Evaluation}
+%% =====================================================================
+\section{Results}\label{sec:results}
+%% Each subsection: claim sentence first, then numbers, then qualification (R17).
+%% Main table (Table 4) carries k=1 and k=10; figures use the D12 palette.
 
-\subsection{LLMmap Under Probe-Tuning}
-\plan{As expected for a scheme with public probe queries that was not built for this setting, vanilla LLMmap is evaded by a single LoRA run on about 800 answers. We report attack success per attack model and utility change per model.}
+\begin{table*}[t]
+\caption{Verification errors (\%) of all verifiers. $k$: sessions averaged; threshold 0 unless noted. 95\% configuration-bootstrap CIs in the repository. FNR/FPR on clean models; ESR on evasion models; LFR on look-alike models (held-out models only).}
+\label{tab:main}
+\small
+\begin{tabular}{@{}l|cccc|cccc@{}}
+\toprule
+ & \multicolumn{4}{c|}{$k=1$} & \multicolumn{4}{c}{$k=10$}\\
+Verifier & FNR & FPR & ESR & LFR & FNR & FPR & ESR & LFR\\
+\midrule
+Vanilla LLMmap-based & 12.0 & 0.0 & 100.0 & 97.6 & 0.3 & 0.0 & 100.0 & 100.0\\
+Clean-only retrained (3) & 3.9 & 0.3 & 100.0 & 99.6 & 0.0 & 0.0 & 100.0 & 100.0\\
+Ordinary-pair ablation (6) & 13.9 & 15.5 & 29.5 & 47.3 & 0.1 & 8.8 & 15.1 & 64.2\\
+Held-out-fold hardened (6) & 19.9 & 17.1 & 25.3 & 26.0 & 1.5 & 7.4 & 5.2 & 4.8\\
+Leave-one-out hardened (10) & 25.0 & 20.8 & 16.4 & 9.6 & 3.8 & 16.2 & 0.1 & 1.7\\
+\midrule
+Held-out fold, tighten-only 5\%$^\dagger$ & 56.7 & 4.6 & 51.7 & 13.9 & 1.1 & 2.9 & 5.7 & 5.7\\
+\bottomrule
+\end{tabular}
+\\[2pt]{\footnotesize $^\dagger$On the 24 test configurations of the calibration split; other rows use all 50 configurations.}
+\end{table*}
 
-\subsection{Detectors Without Attack}
-\plan{We compare false-negative and false-positive rates of vanilla LLMmap, a control network retrained without adversarial pairs, and the hardened networks, per model and as $k$ grows. This shows the cost of hardening: false positives on the independent models that the evasion attacks imitate, which averaging does not remove.}
+\subsection{The Vanilla Verifier Is Easily Evaded}
+\plan{P1 Claim: as expected under public probes, probe-tuning defeats the vanilla verifier in both directions. Every evasion-model session is judged not derived (ESR 100\%) and 97.6\% of look-alike sessions are judged derived; ten sessions do not help (100\%/100\%). GhostPrint-guided and adaptive variants are equally successful (98\%). This motivates hardening; it is not a weakness of LLMmap's identification design (R25). Probe-tuning changes general utility modestly: WildBench changes of $-$5.6, +2.2, $-$7.6 and $-$1.5 points on the four evaluated models (three significant), so the attack is cheap but not free.}
 
-\subsection{Non-Adaptive Attacks}
-\plan{We measure attack success of each evasion model and the false-positive rate on each look-alike model against the hardened networks, at one session and with averaging. We then test whether GhostPrint selection changes these rates.}
+\subsection{Hardening Removes Most Evasion and Look-Alike Attribution}
+\plan{P2 Claim: training on origin-labeled attacked models makes the verifier robust to held-out attacked models. With one session the held-out-fold hardened verifier reduces ESR from 100\% to 25.3\% and LFR from 97.6\% to 26.0\% (both $-$72 to $-$75 points, $p_{\mathrm{Holm}}<0.001$); the leave-one-out hardened verifier, which sees more attacks, reaches 16.4\% and 9.6\%. With ten sessions the held-out-fold verifier reaches 5.2\% ESR and 4.8\% LFR. GhostPrint-guided attacks fare no better (21\% at $k=1$). Retraining alone does nothing: the clean-only verifier stays at 100\%, so the gain comes from the attacked data, not from retraining. Qualify: robustness is to held-out attacked models built by the same procedures and teachers, not to unseen attack strategies; per-network ESR ranges 20.7--34.0\%.}
 
-\subsection{Adaptive Attacks}
-\plan{We give adaptive GhostPrint access to a hardened network and repeat it for up to three rounds. We score the result on the network it attacked, on networks trained the same way with other seeds, and on a leave-one-out network.}
+\subsection{The Price: False Positives on Clean Non-Target Models}
+\plan{P3 Claim: hardening shifts errors from evasion to false positives. Clean FPR rises from 0.0\% to 17.1\% (held-out fold) and 20.8\% (leave-one-out), both significant; the held-out-fold FNR increase (+7.9 points) is inconclusive after correction ($p_{\mathrm{Holm}}=0.064$). The false positives concentrate on the two models used as imitation teachers for evasion (Gemma-3-1B 37\%, Qwen2.5-1.5B 27\%; other reference models 3--9\%), suggesting the verifier learns 'imitates a teacher' as a sign of the target lineage; this is a hypothesis. This explains the balanced accuracy trajectory reported earlier (R11): 94 (vanilla, $k=1$) $\to$ 82 (held-out fold, $k=1$) $\to$ 92 ($k=5$) $\to$ 95 ($k=10$): averaging removes the false negatives but leaves 7.4\% FPR at $k=10$ (16.2\% leave-one-out).}
 
-\subsection{Output Rewriting}
-\plan{As an exploratory test for the next iteration, we rewrite every answer with a second LLM and measure how often surrogates are still recognized, before and after retraining on rewritten text. An external rewriter is outside the adversary model under output integrity; the question is whether a Responder could build the same effect into the model's weights.}
+\subsection{Which Ingredient Causes Which Effect}
+\plan{P4 Claim: the two hardening ingredients have distinct roles. The ordinary-pair ablation verifier (attacked training data, no attacked-versus-teacher pairs) achieves almost the same ESR (29.5\% vs 25.3\%, inconclusive) and almost the same FPR (15.5\% vs 17.1\%, inconclusive) as the held-out-fold hardened verifier, but nearly double the LFR (47.3\% vs 26.0\%, +21.3 points, $p_{\mathrm{Holm}}<0.001$); at $k=10$ the gap widens (64.2\% vs 4.8\%). Hence attacked training data produces the evasion resistance and the false-positive cost, and attacked-versus-teacher pairs are what suppress look-alike attribution. Qualify: the ablation also sees attacked sessions in fewer pairs (4.4--4.8\% vs 33\%), so it compares training recipes; per-seed variation is large. Include the ablation figure (#D55E00).}
 
-\subsection{Side Effects and Cost}
-\plan{We check that hardening keeps LLMmap's closed-set accuracy, and report the time to retrain a network and the Verifier's query cost.}
+\subsection{Paying Down the Price: Multi-Session Verification with a Tightened Threshold}
+\plan{P5 Claim: with enough sessions the false-positive cost can be removed without giving back robustness. The attribution score separates clean target-lineage from clean non-target sessions almost perfectly at $k=10$ (ROC-AUC 0.999 for held-out fold vs 0.881 at $k=1$). A tighten-only threshold chosen on calibration configurations for 5\% FPR gives, on test configurations: FNR 1.1\%, FPR 2.9\%, ESR 5.7\%, LFR 5.7\%, balanced accuracy 98.0\% (Table~\ref{tab:main}). At $k=1$ no threshold works (5\% FPR costs 56.7\% FNR). Qualify: calibration on 24 configurations is noisy (leave-one-out reached 9.8\% FPR for a 5\% target); untightened thresholds loosen the rule and must not be used. Include ROC and threshold-versus-error figures.}
 
-\subsection{Summary}
-\plan{A table states, for each threat setting, whether requirements R1--R4 are met, partly met, or not met.}
+\subsection{False Positives on Unseen Non-Target Models}
+\plan{P6 Claim: the false-positive cost is not an artifact of the reference set, and the remedy carries over. On three unseen non-target models, never used for training, references or thresholds, the held-out-fold hardened verifier gives 19.3\% FPR at $k=1$ (TinyLlama 31\%, h2o-danube3 11\%, StableLM-2 17\%), similar to its 17.1\% on reference models; the vanilla verifier gives 0\%. At $k=10$ with the tighten-only threshold this falls to 3.2\% (leave-one-out 0.0\%). Qualify: three models; reference models are easier negatives because each lies next to its own reference fingerprint; untightened thresholds raised unseen FPR to 30--100\%.}
 
-\section{Discussion and Limitations}
-\plan{The main weakness is that the probe queries are public; secret, freshly sampled probe queries would remove the advantage the attacks exploit. We also discuss the false-positive bias, whether models tuned on the target's probe answers count as surrogates, and our scope: 1--2B models, one target model, and one loop iteration.}
+\subsection{Re-attacking the Hardened Verifier}
+\plan{P7 Claim: adaptive attackers recover part of the evasion, so one round is not enough. GhostPrint-guided selection against the released network does not measurably help against the hardened verifier (differences $-$9.3 to +1.3 points, inconclusive). Adaptive GhostPrint with three rounds on the OLMo-2 look-alike raises LFR by 14.0 points on the guiding network and 13.7 points on other seeds (both significant after correction, also with overlapping configurations removed); the Llama$\to$Gemma evasion model gains up to 13.3 points after one round on a leave-one-out network, significant only before removing overlapping configurations; the other nine comparisons are inconclusive. These attacks transfer even better to the ordinary-pair ablation verifier (62.7\% vs 35.1\% LFR for OLMo-2, three rounds), consistent with the role of attacked-versus-teacher pairs. Interpretation: this is the signal that starts the next iteration. Qualify: two adaptive attacks, white-box only.}
 
-\section{Conclusion and Future Work}
-\plan{We conclude whether the approach looks feasible and list the next steps: distilled surrogates, more loop iterations, a replacement classifier, secret probe queries, adaptive rewriting, and larger models.}
+\subsection{Exploratory: Output Rewriting}
+\plan{P8 Claim: rewriting every answer, which is outside the output-integrity assumption, defeats all current verifiers, and hardening against probe-tuning does not transfer to it. Single-session results: the vanilla verifier misses 74\% of rewritten target-lineage sessions; the held-out-fold hardened verifier misses 51\% and calls 34\% of rewritten non-target sessions derived; a rewriting-aware verifier trained on rewritten sessions reaches 46\%/40\%; unexpectedly, the clean-only verifier does best (40\%/11\%). Qualify: descriptive numbers, not re-analyzed with the paired procedure; rewriting models are reference models; under output integrity this attack is excluded, and without integrity no fingerprint can be trusted.}
+
+\subsection{Costs and Side Effects}
+\plan{P9 Claim: hardening is cheap and preserves the original fingerprinting ability. Training one hardened network takes 367--609\,s on one Apple M5; verification costs $8k$ suspect queries (80 at $k=10$) plus fixed reference collection; thresholds add no training. Identification accuracy on LLMmap's original 52-model data stays about 91\% before and after hardening (nearest-reference-mean identification, not LLMmap's classifier; the test split was also used for early stopping) (R10, R15).}
+
+%% =====================================================================
+\section{Discussion}\label{sec:discussion}
+\subsection{Requirements Revisited}
+\plan{P1 R1 met by construction. R2: not met by a single session after hardening (FPR 17--21\%); met in our setting at $k=10$ with a tighten-only threshold (FNR 1.1\%, FPR 2.9\% reference / 3.2\% unseen). R3: strong against non-adaptive probe-tuning and look-alike models (about 5\% at $k=10$); partially eroded by adaptive re-attack; untested against strict black-box attacks. R4: minutes of training, 80 queries. Conclude: the operating point (sessions, threshold) is part of the verifier's security and must be fixed by the Verifier before a dispute.}
+
+\subsection{What the Iteration Teaches}
+\plan{P2 Claim: the iteration exposes trade-offs that a single attack evaluation would hide. Robustness to evasion is bought with false attribution, which is exactly what a malicious Accuser needs; measuring only evasion would have reported a pure success. The ablation shows that how attacked models enter training matters, not only that they do. Adaptive re-attack shows where the next round must focus. Behavioral similarity alone never proves derivation or authorization.}
+
+\subsection{Limitations}
+\plan{P3 One target model; 1--2B models; weight lineage instead of output-distilled surrogates and matched independent students; five reference and three unseen non-target models; fixed public probes with held-out configurations, not unseen questions; imitation teachers shared between training and evaluation; thresholds calibrated across configurations, not model identities; ablation confounds pair type with exposure; two white-box adaptive attacks; rewriting results descriptive; registration and output authentication not implemented. Confirm actual roadblocks with the team.}
+
+%% =====================================================================
+\section{Conclusion and Future Work}\label{sec:conclusion}
+\plan{P1 Claim: treating a learned fingerprinter as something to attack and repair turns an easily evaded identification tool into a lineage verifier that, in our setting, keeps both error directions near 5\% or below with ten sessions, including on unseen non-target models, while adaptive attacks show the next weaknesses. Next iterations: output-distilled surrogates and matched independent students; more unseen non-target models and teachers; calibration across model identities; private or fresh probes and verdict-only black-box attacks; attacks adapted to each verifier; alternative fingerprinters; rewriting under weaker integrity assumptions. No claim of convergence or general ownership resolution.}
 
 \section*{Author Contributions}
-\plan{One paragraph per member describing the work each person was responsible for, plus the shared work and the mentors' roles.}
+\plan{Confirm with all members. Starting point: Shu Cong (framing, related work, baseline verifier and first probe-tuned models); Qayyum Ahmed (framework, verifier hardening, multi-session verification, statistical analysis, threshold calibration, ablation and unseen-model evaluation); Sarina Heshmati (GhostPrint-guided and adaptive attacks, output rewriting, failure analysis); shared design, interpretation and writing.}
 
 \section*{Artifact Availability}
-\plan{Code, configurations, all model answers and result reports are available at \url{https://github.com/Qayyum-Ahmed/catching-stolen-llms}.}
+\plan{Code, configurations, collected answers, results and figures for every experiment; model links in MODELS.md; weights, network checkpoints and embeddings are regenerated by the provided scripts~\cite{repo2026}.}
+\url{https://github.com/Qayyum-Ahmed/catching-stolen-llms}
+
+\begin{acks}
+\plan{Thank mentor Asim Waheed and instructor N. Asokan; confirm author list and acknowledgments with the team.}
+\end{acks}
 
 \bibliographystyle{ACM-Reference-Format}
-\bibliography{references}
-
+\bibliography{main3-reviewed-references}
 \end{document}

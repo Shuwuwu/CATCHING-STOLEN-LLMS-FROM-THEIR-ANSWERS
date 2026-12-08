@@ -1,0 +1,603 @@
+%% main3.tex -- APPROVED WORKING OUTLINE (not submission-ready prose)
+%% Updated 2026-12-07: D1--D13 approved; R01--R30 mandatory.
+%% Upload alongside existing ACM project files; select main3.tex as Main document.
+%% Blue italic text is paragraph-level drafting guidance, not final paper prose.
+%% Replace each \plan{...} only after user review. Do not change main.tex/main2.tex.
+%% No new experiments, repository edits, or final prose authorized by this outline.
+%% Working title/three-student author list retained; confirm authorship with team.
+%% Conservative planning target: 10 pages including references (course has not
+%% clarified reference exclusion). Tentative allocation, not a new approved limit:
+%% abstract+intro 0.9; related work 1.0; threat model 1.2; methodology 1.5;
+%% setup 0.9; results 2.1; discussion 0.6; conclusion 0.2; contributions/artifact
+%% 0.2; references 1.4 = 10.0. Adjust after typesetting; prioritize evidence.
+%% Rubric: Problem 5; State-of-the-art 2; Approach 10; Results 5; Clarity 5;
+%% Novelty 3; Individual execution 5 (total 35). Workshop-quality ACM paper.
+%% Verification requirements R1--R4 are distinct from feedback rules R01--R30.
+%%
+%% APPROVED DECISION REGISTER
+%% D1 Feasibility study, not demonstrated general ownership verification.
+%% D2 Surrogate defined by derivation, not intent/authorization; either party
+%%    can be malicious. Suspect is neutral. Operational labels use weight lineage.
+%% D3 Look-alikes are false-attribution stress tests, not a complete malicious-
+%%    Accuser attack protocol; probe imitation is not proven functionality extraction.
+%% D4 Model-level vs service-level verification; rewriting is exploratory.
+%% D5 Black-box attacker knows neither probes nor fingerprinter weights; white-box
+%%    knows both; adaptivity orthogonal. Actual attacks use known probes and, when
+%%    guided, local network access; intermediate/transfer settings are separate.
+%% D6 Iterative attack--defend framework; one principal iteration evaluated;
+%%    resource/utility-based long-term goal, no convergence or stopping guarantee.
+%% D7 R1 non-intrusiveness, R2 correctness, R3 robustness, R4 efficiency.
+%% D8 Novelty in methodological adaptation and empirical findings, not attack invention.
+%% D9 Preserve agreed eight-section structure and write abstract last.
+%% D10 Adopt GrOVe Section 3 registration, dispute and verification conceptually;
+%%     implemented artifact is only fingerprinting component.
+%% D11 Mandatory output integrity for both models; orthogonal to fingerprinting;
+%%     service-level rewriting outside principal assumption.
+%% D12 Freeze terminology and verifier palette (below); preserve code identifiers.
+%% D13.1 LLMmap selected practical initial baseline: released trainable text-based
+%%       fingerprint representation; acknowledge alternatives, no new baseline runs.
+%% D13.2 Primary contribution B: iterative framework; secondary empirical study;
+%%       supporting contribution C: security trade-offs. No claim that the general
+%%       attack--defend concept is new, or superiority to untested methods.
+%%
+%% MANDATORY ASOKAN FEEDBACK REGISTER (mapped to sections below)
+%% R01 Define unauthorized derivation; permitted open-weight reuse is not theft.
+%% R02 Use surrogate/derived/distilled, not indiscriminate 'copy'.
+%% R03 Define verification objective; distinguish surrogate and probe look-alike.
+%% R04 Separate identification from ownership verification.
+%% R05 Explain rational adversary objectives, especially false attribution.
+%% R06 Separate evasion objective from targeted impersonation strategy; untargeted
+%%     evasion may suffice and was not systematically evaluated.
+%% R07 Explain public fixed probes and original LLMmap security assumptions.
+%% R08 Discuss simpler query interception/filtering before model fine-tuning.
+%% R09 Define methods before referring to them; no ambiguous 'our recipe'.
+%% R10 Quantify offline training and online verification overhead separately.
+%% R11 Explain clean accuracy 94 -> 82 -> 92 -> 95 (verify k/conditions).
+%% R12 Define ASR, FNR, FPR, false attribution, denominators and aggregation.
+%% R13 Explain increased false positives on clean non-target models.
+%% R14 Audit statistical significance and uncertainty; avoid unsupported claims.
+%% R15 Precisely describe original identification task and 91 -> 91 observation.
+%% R16 Keep plot colors and semantics consistent.
+%% R17 Avoid colloquial/ambiguous result language ('beats us', 'keeps its job').
+%% R18 Argue novelty against original literature; distinguish evidence/hypothesis.
+%% R19 Explicitly adapt GrOVe Section 3 system and adversary model to LLMs.
+%% R20 Distinguish malicious Accuser and malicious Responder goals.
+%% R21 Targeted imitation may conceal proprietary derivation by resembling an
+%%     open-weight model; motivate rather than assume this is always optimal.
+%% R22 Consistent terminology in text, tables, figures and documentation.
+%% R23 Same colors/markers/line styles mean the same thing across figures.
+%% R24 LLMmap attacker identifies API model; our trusted Verifier tests derivation.
+%% R25 Defeating vanilla LLMmap is expected, not principal novelty.
+%% R26 LLMmap is selected practical initial baseline, not the only existing scheme;
+%%     proposed framework is classifier-independent in design, not yet in evidence.
+%% R27 Require authenticated outputs of BOTH registered target and suspect.
+%% R28 Output provenance is a general black-box auditing prerequisite, orthogonal
+%%     to the fingerprinting problem; arbitrary model substitution is out of scope.
+%% R29 Discuss model handover, oblivious inference with zero-knowledge proofs,
+%%     and hardware remote attestation as possibilities, not implemented guarantees.
+%% R30 Separate in-scope model-level attacks from exploratory service-level attacks.
+%% Additional writing discipline: avoid redundant 'adversarial attacks' phrasing;
+%% standard technical terms (e.g., adversarial training) are fine. Define notation;
+%% identify assumptions; separate evidence from hypotheses; no empirical zero = proof.
+%%
+%% TERMINOLOGY REGISTER (report labels; code identifiers unchanged)
+%% parent = target model; parent_replicate = second target sampling run;
+%% derived = weight-derived surrogate; independent = non-target reference model
+%% (or independent base model when provenance supports it);
+%% derived_attack/evade = probe-tuned evasion model;
+%% independent_attack/forge = probe-tuned look-alike model;
+%% baseline = vanilla LLMmap-based verifier; control = clean-only retrained verifier;
+%% advA/advB = held-out-fold hardened verifier; loo = leave-one-out hardened verifier;
+%% gp = GhostPrint-guided probe-tuning; agp = adaptive GhostPrint;
+%% agp3 = multi-round adaptive GhostPrint; rewrite_* = output rewriting;
+%% defense_rw_v1 = exploratory rewriting-aware hardening (directory also includes
+%% comparisons with other verifier variants); surrogate_net = guiding fingerprint
+%% network (not ownership surrogate); 'honest-model accuracy' = clean-model binary
+%% verification accuracy; 'our recipe' = detector training procedure.
+%% Target, suspect, imitation teacher, reference model, fingerprint network,
+%% verifier, guiding fingerprint network and rewriting model are distinct roles.
+%% False attribution is an incorrect positive verdict, not proof of an actual
+%% malicious Accuser or legal wrongdoing. Use LLMmap (not LLMMap) consistently.
+%%
+%% FIXED VERIFIER PALETTE (D12; apply only to selected report figures)
+%% Vanilla LLMmap-based verifier #777777; clean-only retrained #56B4E9;
+%% held-out-fold hardened #0072B2; leave-one-out hardened #009E73;
+%% exploratory rewriting-aware #CC79A7. Encode attacks/model categories with
+%% labels, markers, hatching, panels or line styles, not conflicting color semantics.
+%% Figures: consistent axes, explicit units/denominators, uncertainty when supported,
+%% distinguish percentage points from percent changes; do not invent error bars.
+%%
+%% SOURCE AND AUDIT POLICY
+%% Supplied literature notes are NOT evidence of completed matched distillation
+%% experiments. Current ground truth is weight lineage, fixed eight probes with
+%% held-out configurations, not previously unseen probe questions. Verify papers'
+%% precise claims and final bibliography metadata against original versions.
+%% Pending: statistical recalculation/validation, figure regeneration, numerical
+%% traceability, team authorship/contributions and actual incomplete-work roadblocks.
+%% Do not change existing artifacts or run additional experiments without approval.
+
+\begin{filecontents*}[overwrite]{main3-reviewed-references.bib}
+% Working bibliography: verify final venue, pages, version and author spelling before submission.
+@inproceedings{pasquini2025llmmap,
+  author = {Dario Pasquini and Evgenios M. Kornaropoulos and Giuseppe Ateniese},
+  title = {{LLMmap}: Fingerprinting for Large Language Models},
+  year = {2025},
+  url = {https://www.usenix.org/conference/usenixsecurity25/presentation/pasquini},
+  booktitle = {34th USENIX Security Symposium}
+}
+
+@inproceedings{waheed2024grove,
+  author = {Asim Waheed and Vasisht Duddu and N. Asokan},
+  title = {{GrOVe}: Ownership Verification of Graph Neural Networks using Embeddings},
+  year = {2024},
+  url = {https://arxiv.org/abs/2304.08566},
+  booktitle = {IEEE Symposium on Security and Privacy (S\&P)}
+}
+
+@misc{zhang2026ghostprint,
+  author = {Jiahao Zhang and Xiuyu Li and Suhang Wang},
+  title = {Your ``Pro'' {LLM} Subscription May Actually Be ``Free'': Exposing Fingerprint Spoofing Risks in {LLM} Inference Services},
+  year = {2026},
+  url = {https://arxiv.org/abs/2606.16100},
+  howpublished = {arXiv:2606.16100}
+}
+
+@misc{kurian2025attacks,
+  author = {Kevin Kurian and Ethan Holland and Sean Oesch},
+  title = {Attacks and Defenses Against {LLM} Fingerprinting},
+  year = {2025},
+  url = {https://arxiv.org/abs/2508.09021},
+  howpublished = {arXiv:2508.09021}
+}
+
+@inproceedings{szyller2021dawn,
+  author = {Sebastian Szyller and Buse Gul Atli and Samuel Marchal and N. Asokan},
+  title = {{DAWN}: Dynamic Adversarial Watermarking of Neural Networks},
+  year = {2021},
+  url = {https://doi.org/10.1145/3474085.3475591},
+  booktitle = {29th ACM International Conference on Multimedia}
+}
+
+@misc{shao2025sok,
+  author = {Shuo Shao and Yiming Li and Yu He and Hongwei Yao and Wenyuan Yang and Dacheng Tao and Zhan Qin},
+  title = {{SoK}: Large Language Model Copyright Auditing via Fingerprinting},
+  year = {2025},
+  url = {https://arxiv.org/abs/2508.19843},
+  howpublished = {arXiv:2508.19843}
+}
+
+@inproceedings{liu2024falseclaims,
+  author = {Jian Liu and Rui Zhang and Sebastian Szyller and Kui Ren and N. Asokan},
+  title = {False Claims against Model Ownership Resolution},
+  year = {2024},
+  url = {https://www.usenix.org/conference/usenixsecurity24/presentation/liu-jian},
+  booktitle = {33rd USENIX Security Symposium}
+}
+
+@inproceedings{sun2025idiosyncrasies,
+  author = {Mingjie Sun and Yida Yin and Zhiqiu Xu and J. Zico Kolter and Zhuang Liu},
+  title = {Idiosyncrasies in Large Language Models},
+  year = {2025},
+  url = {https://proceedings.mlr.press/v267/sun25z.html},
+  booktitle = {42nd International Conference on Machine Learning}
+}
+
+@misc{lee2025distillation,
+  author = {Sunbowen Lee and Junting Zhou and Chang Ao and Kaige Li and Xinrun Du and Sirui He and Haihong Wu and Tianci Liu and Jiaheng Liu and Hamid Alinejad-Rokny and Min Yang and Yitao Liang and Zhoufutu Wen and Shiwen Ni},
+  title = {Quantification of Large Language Model Distillation},
+  year = {2025},
+  url = {https://arxiv.org/abs/2501.12619},
+  howpublished = {arXiv:2501.12619}
+}
+
+@inproceedings{wallace2020imitation,
+  author = {Eric Wallace and Mitchell Stern and Dawn Song},
+  title = {Imitation Attacks and Defenses for Black-box Machine Translation Systems},
+  year = {2020},
+  url = {https://aclanthology.org/2020.emnlp-main.446/},
+  booktitle = {2020 Conference on Empirical Methods in Natural Language Processing}
+}
+
+@inproceedings{nasery2026robust,
+  author = {Anshul Nasery and Edoardo Contente and Alkin Kaz and Pramod Viswanath and Sewoong Oh},
+  title = {Are Robust {LLM} Fingerprints Adversarially Robust?},
+  year = {2026},
+  url = {https://arxiv.org/abs/2509.26598},
+  booktitle = {IEEE Conference on Secure and Trustworthy Machine Learning}
+}
+
+@inproceedings{nikolic2025provenance,
+  author = {Ivica Nikolic and Teodora Baluta and Prateek Saxena},
+  title = {Model Provenance Testing for Large Language Models},
+  year = {2025},
+  url = {https://arxiv.org/abs/2502.00706},
+  booktitle = {Advances in Neural Information Processing Systems}
+}
+
+@inproceedings{hu2026llmprint,
+  author = {Yuepeng Hu and Zhengyuan Jiang and Mengyuan Li and Osama Ahmed and Zhicong Huang and Cheng Hong and Neil Zhenqiang Gong},
+  title = {Fingerprinting {LLMs} via Prompt Injection},
+  year = {2026},
+  url = {https://aclanthology.org/2026.acl-long.541/},
+  booktitle = {64th Annual Meeting of the Association for Computational Linguistics}
+}
+
+@misc{shao2025fitprint,
+  author = {Shuo Shao and Haozhe Zhu and Yiming Li and Hongwei Yao and Tianwei Zhang and Zhan Qin},
+  title = {{FIT-Print}: Towards False-claim-resistant Model Ownership Verification via Targeted Fingerprint},
+  year = {2025},
+  url = {https://arxiv.org/abs/2501.15509},
+  howpublished = {arXiv:2501.15509}
+}
+
+@misc{jin2024proflingo,
+  author = {Heng Jin and Chaoyu Zhang and Shanghao Shi and Wenjing Lou and Y. Thomas Hou},
+  title = {{ProFLingo}: A Fingerprinting-based Intellectual Property Protection Scheme for Large Language Models},
+  year = {2024},
+  url = {https://arxiv.org/abs/2405.02466},
+  howpublished = {arXiv:2405.02466}
+}
+
+@misc{gubri2024trap,
+  author = {Martin Gubri and Dennis Ulmer and Hwaran Lee and Sangdoo Yun and Seong Joon Oh},
+  title = {{TRAP}: Targeted Random Adversarial Prompt Honeypot for Black-Box Identification},
+  year = {2024},
+  url = {https://arxiv.org/abs/2402.12991},
+  howpublished = {arXiv:2402.12991}
+}
+
+@misc{tsai2026rafp,
+  author = {Yun-Yun Tsai and Jia Hao Liang and Chuan Guo and Junfeng Yang and Laurens van der Maaten},
+  title = {{RAFP}: Identifying {LLM} Lineages via Rare-Region Fingerprints},
+  year = {2026},
+  url = {https://arxiv.org/abs/2505.12682v2},
+  howpublished = {arXiv:2505.12682v2}
+}
+
+@misc{shao2026zeroprint,
+  author = {Shuo Shao and Yiming Li and Hongwei Yao and Yifei Chen and Yuchen Yang and Zhan Qin},
+  title = {Reading Between the Lines: Towards Reliable Black-box {LLM} Fingerprinting via Zeroth-order Gradient Estimation},
+  year = {2026},
+  url = {https://arxiv.org/abs/2510.06605v2},
+  howpublished = {arXiv:2510.06605v2}
+}
+
+@misc{zhang2026stemma,
+  author = {Keyu Zhang and Vadim Safronov and Andrew Martin},
+  title = {Stemma: Induced Decision Regions Reveal {LLM} Provenance},
+  year = {2026},
+  url = {https://arxiv.org/abs/2607.25880},
+  howpublished = {arXiv:2607.25880}
+}
+
+@misc{wu2026tcf,
+  author = {Yutong Wu and Xiaofan Bai and Shixin Li and Pingyi Hu and Ziqi Zhou and Zilong Wang and Xiaojing Ma and Songfeng Lu and Yuhong Li and Jin Xuan and Yi Wang and Dongmei Zhang and Bin Benjamin Zhu},
+  title = {Targeted Counterfactual Fingerprinting for Black-Box {LLM} Ownership Verification},
+  year = {2026},
+  url = {https://arxiv.org/abs/2608.08195},
+  howpublished = {arXiv:2608.08195}
+}
+
+@inproceedings{yan2026duffin,
+  author = {Yuliang Yan and Haochun Tang and Shuo Yan and Enyan Dai},
+  title = {{DuFFin}: A Dual-Level Fingerprinting Framework for {LLMs} IP Protection},
+  year = {2026},
+  url = {https://aclanthology.org/2026.findings-eacl.273/},
+  booktitle = {Findings of the Association for Computational Linguistics: EACL 2026}
+}
+
+@misc{chen2026distillation,
+  author = {Edward Chen and Yuntao Du},
+  title = {Poster: A Preliminary Study of {LLM} Distillation Inference},
+  year = {2026},
+  url = {https://arxiv.org/abs/2610.12137},
+  howpublished = {arXiv:2610.12137}
+}
+
+@misc{rawat2026reference,
+  author = {Rajat Rawat and Sizhe Chen and Akshay Anand and Michael Duan and Bob Rotsted and Sewon Min},
+  title = {Reference-Based Distillation Detection in {LLMs}},
+  year = {2026},
+  url = {https://arxiv.org/abs/2607.09692},
+  howpublished = {arXiv:2607.09692}
+}
+
+@inproceedings{wadhwa2025teachers,
+  author = {Somin Wadhwa and Chantal Shaib and Silvio Amir and Byron C. Wallace},
+  title = {Who Taught You That? Tracing Teachers in Model Distillation},
+  year = {2025},
+  url = {https://arxiv.org/abs/2502.06659},
+  booktitle = {Findings of the Association for Computational Linguistics: ACL 2025}
+}
+
+@inproceedings{gudibande2024imitation,
+  author = {Arnav Gudibande and Eric Wallace and Charlie Snell and Xinyang Geng and Hao Liu and Pieter Abbeel and Sergey Levine and Dawn Song},
+  title = {The False Promise of Imitating Proprietary {LLMs}},
+  year = {2024},
+  url = {https://arxiv.org/abs/2305.15717},
+  booktitle = {International Conference on Learning Representations}
+}
+
+@inproceedings{xu2026antidistillation,
+  author = {Yixuan Even Xu and John Kirchenbauer and Yash Savani and Asher Trockman and Alexander Robey and Tom Goldstein and Fei Fang and J. Zico Kolter},
+  title = {Antidistillation Fingerprinting},
+  year = {2026},
+  url = {https://proceedings.mlr.press/v306/xu26y.html},
+  booktitle = {43rd International Conference on Machine Learning}
+}
+
+@inproceedings{fu2026inhibitory,
+  author = {Hang Fu and Wanli Peng and Yinghan Zhou and Jiaxuan Wu and Juan Wen and Xue Yiming},
+  title = {Inhibitory Attacks on Backdoor-based Fingerprinting for Large Language Models},
+  year = {2026},
+  url = {https://aclanthology.org/2026.acl-long.1207/},
+  booktitle = {64th Annual Meeting of the Association for Computational Linguistics}
+}
+
+@misc{repo2026,
+  author = {Qayyum Ahmed and Shu Cong and Sarina Heshmati},
+  title = {Catching Stolen {LLMs} from Their Answers: code and results},
+  year = {2026},
+  url = {https://github.com/Qayyum-Ahmed/catching-stolen-llms}
+}
+\end{filecontents*}
+
+\documentclass[sigconf,nonacm]{acmart}
+
+%% Course paper: no ACM copyright block, no ACM reference format box.
+\settopmatter{printacmref=false}
+\setcopyright{none}
+\renewcommand\footnotetextcopyrightpermission[1]{}
+
+%% Outline text. To hide every remaining \plan, replace the definition with
+%% \newcommand{\plan}[1]{}
+\newcommand{\plan}[1]{{\color{blue!55!black}\itshape #1}}
+
+%% Allow a little extra stretch so long names do not run past the narrow columns.
+\setlength{\emergencystretch}{1.5em}
+
+\begin{document}
+
+\title{Is This Model Derived from Mine? Hardening Black-Box LLM Fingerprinting against Evasion}
+
+\author{Qayyum Ahmed}
+\affiliation{%
+  \institution{University of Waterloo}
+  \city{Waterloo}
+  \state{Ontario}
+  \country{Canada}}
+
+\author{Shu Cong}
+\affiliation{%
+  \institution{University of Waterloo}
+  \city{Waterloo}
+  \state{Ontario}
+  \country{Canada}}
+
+\author{Sarina Heshmati}
+\affiliation{%
+  \institution{University of Waterloo}
+  \city{Waterloo}
+  \state{Ontario}
+  \country{Canada}}
+
+\renewcommand{\shortauthors}{Ahmed, Cong, and Heshmati}
+
+
+% Abstract: write last; target 180--220 words when expanded.
+\begin{abstract}
+\plan{State the ownership dispute and trusted third-party setting with authenticated outputs from both models. Distinguish the long-term goal of detecting output-distilled surrogates from this weight-lineage feasibility study. Lead with the proposed iterative attack--defend framework, then its first principal LLMmap-based iteration, then the measured evasion/false-attribution trade-offs and adaptive robustness. Summarize verified numbers only after audit. Baseline failure is expected; rewriting is exploratory outside the principal integrity assumption. No claim of convergence, general ownership verification, superiority, or legal authorization.}
+\end{abstract}
+\keywords{model ownership verification, LLM fingerprinting, model extraction, detector hardening}
+\maketitle
+
+%% =====================================================================
+\section{Introduction}\label{sec:intro}
+%% R01--R04, R07, R17--R18, R19--R21, R24--R26. Problem and novelty.
+\subsection{Motivation and Problem}
+\plan{P1. Explain why unauthorized model derivation is a relevant problem, especially distillation through the victim's inference interface. Distinguish permitted open-weight reuse from unauthorized derivation; verify any example or licensing claim before inclusion.}
+
+\plan{P2. Introduce the ownership dispute: an Accuser claims a Responder's suspect model was derived from the target. Either party can be malicious. A trusted third-party Verifier examines behavioral evidence without determining legal authorization or malicious intent from outputs alone.}
+
+\subsection{Research Gap and Objectives}
+\plan{P3. Explain why LLMmap identifies the model behind an API for an external user/attacker, whereas our trusted Verifier tests derivation in a dispute. LLMmap is a released, trainable text-based fingerprint representation selected as a practical initial baseline, not an ownership scheme or the only alternative. Its Section 8.1 already discusses query-informed countermeasures. Expected baseline failure motivates hardening, not a discovery that LLMmap broke its stated security guarantees.}
+
+\plan{P4. State the broader objective (distinguishing derived, including output-distilled, models from independently developed models) and the current scope (known weight lineage, deliberate probe behavior manipulation, one target). Explain why public weight-derived models are a feasible initial experimental setting, not evidence of theft.}
+
+\subsection{Contributions}
+\plan{P5. Present three contributions in approved order: (C1, primary) an iterative framework for developing LLM ownership verifiers by attacking, hardening and re-evaluating a fingerprinter in the GrOVe-inspired setting; (C2, secondary) an initial empirical instantiation with the released LLMmap network, origin-labeled hardening, multi-session aggregation and adaptive re-evaluation; (C3, supporting) analysis of evasion resistance, false attribution, adaptive robustness and costs. Do not claim the general attack--defend idea, GrOVe system model, or existing attack mechanisms as inventions; no superiority over untested methods, no demonstrated classifier independence or convergence.}
+
+%% =====================================================================
+\section{Background and Related Work}\label{sec:related}
+%% R02, R04, R07, R18--R20, R24--R26. Thematic synthesis, not a paper catalogue.
+%% Include all eight course-staff references; other papers prioritized by relevance.
+%% Draft around 1--1.2 pages if space permits; avoid untested superiority claims.
+\subsection{Model Extraction and Ownership Verification}
+\plan{P1. Establish output-based extraction and contrast proactive watermarking with non-intrusive fingerprinting. Wallace et al. study imitation of black-box translation systems; DAWN modifies selected API outputs to trace extraction; the SoK organizes LLM copyright-auditing methods and open challenges. GrOVe provides the three-party dispute formulation and verification requirements for graph embeddings; explicitly credit Section 3. Liu et al. and FIT-Print motivate false claims by malicious Accusers and the limitations of similarity-based evidence. FIT-Print uses registered targeted fingerprints in image models, not our text-only verifier. Compare assumptions, not numerical superiority~\cite{wallace2020imitation,szyller2021dawn,shao2025sok,waheed2024grove,liu2024falseclaims,shao2025fitprint}.}
+
+\subsection{LLM Fingerprinting and Provenance}
+\plan{P2. Contrast LLM identification with lineage verification. LLMmap uses selected probes and a learned representation for identifying API models; Sun et al. study recognizable output idiosyncrasies. We select LLMmap for its released trainable text-based fingerprint network, which permits detector-side hardening. Explicitly acknowledge alternative mechanisms: optimized prompts (ProFLingo, TRAP), rare regions (RAFP), and text-based gradient estimates (ZeroPrint). No claim that alternatives are unsuitable, or that we tested them~\cite{pasquini2025llmmap,sun2025idiosyncrasies,jin2024proflingo,gubri2024trap,tsai2026rafp,shao2026zeroprint}.}
+
+\plan{P3. Discuss directly related provenance and ownership approaches: Nikolic et al. use first-token agreement against controls and statistical testing under a non-adaptive setting; Stemma studies inherited decision regions; LLMPrint optimizes token-preference fingerprints and evaluates adaptive attackers; targeted counterfactual fingerprinting and DuFFin offer other ownership-verification constructions. Compare access assumptions, what derivation means, attack coverage, and whether the fingerprint is learned or optimized. Our current weight-lineage experiments overlap provenance work; our distinguishing focus is origin-labeled detector hardening and subsequent re-attack, not the first lineage test or the first adaptive attack~\cite{nikolic2025provenance,zhang2026stemma,hu2026llmprint,wu2026tcf,yan2026duffin}.}
+
+\subsection{Attacks on LLM Fingerprinting}
+\plan{P4. Nasery et al. already systematically evaluate fingerprint vulnerabilities and utility-preserving evasion; do not claim the first security evaluation. GhostPrint studies dishonest inference providers spoofing model identity; our candidate-selection mechanism is adapted to evasion of attribution. Kurian et al. study query selection and response rewriting for concealment; rewriting is an attack against our verifier, not our defense. LLMPrint evaluates knowledge-dependent adaptive attacks; inhibitory attacks study ensembles and suppression of backdoor fingerprints. LLMmap itself discusses query-informed filtering (Section 8.1). Explain differences in objectives and access, and why model-level attacks are the core experiment under authenticated outputs~\cite{nasery2026robust,zhang2026ghostprint,kurian2025attacks,hu2026llmprint,fu2026inhibitory,pasquini2025llmmap}.}
+
+\subsection{Distillation Detection and Research Gap}
+\plan{P5. Connect to the ultimate goal, explicitly not the completed experiments. Chen and Du use shadow models and calibrated distillation inference on audit queries; Rawat et al. use reference-normalized likelihood and earlier checkpoints; Wadhwa et al. trace teachers using lexical/syntactic features; Lee et al. quantify behavioral indications of distillation; Gudibande et al. distinguish style imitation from broader capability transfer; Antidistillation Fingerprinting proactively inserts signals into teacher outputs. Contrast access, calibration and scope. Do not claim our current models are matched general-purpose distilled/independent students, our probes are unseen questions, or our session statistics yield a calibrated model-level ownership guarantee~\cite{chen2026distillation,rawat2026reference,wadhwa2025teachers,lee2025distillation,gudibande2024imitation,xu2026antidistillation}.}
+
+\plan{P6. Synthesize the gap and approved contribution positioning: propose a framework for iteratively improving a learned ownership verifier, instantiate one principal iteration with LLMmap, and analyze trade-offs from training on origin-labeled manipulated models. Prior work already studies adaptive attacks, robustness and false claims; do not claim those general concepts as new. No matched benchmark comparison with other schemes, no superiority claim, no claim that the framework generalizes to alternative fingerprinters without evaluation.}
+% Literature audit checklist: exact paper versions/venues and access assumptions;
+% final claims verified against original method/results, not Zotero summaries.
+% Inhibitory-attack paper: detailed full-method review still pending before specifics.
+% Optional compact comparison table if space allows: objective, access, lineage vs
+% distillation, adaptive evaluation, hardening/re-attack, limits. Not a ranking.
+
+%% =====================================================================
+\section{System and Threat Model}\label{sec:threat}
+%% R01--R09, R12, R19--R22, R24, R27--R30. Keep definitions stable.
+\subsection{System Model and Problem Definition}
+\plan{P1. Adapt GrOVe Section 3 explicitly~\cite{waheed2024grove}. Define target, suspect, Accuser, Responder and trusted Verifier. Define a surrogate by derivation using the target parameters or learning its functionality from outputs, not by intent or permission. A suspect may or may not be a surrogate. An independent model is not derived in this sense. The technical verdict concerns derivation; authorization and legal ownership are external to behavioral evidence.}
+
+\plan{P2. Describe conceptual protocol: parties register cryptographic model commitments and obtain secure timestamps before deployment; Accuser initiates a dispute; Verifier checks identities, commitments, registration chronology and integrity, then obtains authenticated outputs from both models and evaluates the derivation claim. A timestamp can rule out incompatible registration order but does not prove derivation or true training chronology. Distinguish this conceptual system from our implemented fingerprinting component: no registration, dispute-resolution, attestation or cryptographic protocol implemented. State who chooses/fixes probes and references; do not claim a full defense against malicious-Accuser evidence selection.}
+% FIGURE (optional): Accuser/Responder/Verifier, registration and authenticated output flow.
+
+\plan{P3. Define weight-derived models and output-distilled surrogates separately. A probe-tuned look-alike has non-target weight lineage but learns selected target responses; it is a negative for our operational weight-lineage task, not necessarily independent under every definition. The boundary between fingerprint imitation and functionality extraction remains open. State how the actual experimental labels are assigned.}
+
+\subsection{Adversary Objectives and Capabilities}
+\plan{P4. A malicious Responder seeks to conceal actual derivation while preserving useful functionality. Targeted evasion is a strategy: a surrogate of a proprietary target may imitate an open-weight model to provide a plausible alternative explanation for its behavior. Untargeted evasion merely avoids attribution and may suffice; it is not systematically evaluated here. A malicious Accuser seeks false attribution of an independently developed model, e.g., to support an unjustified ownership claim. Look-alikes stress-test incorrect positive verdicts; a full malicious-Accuser protocol is not evaluated. Cite false-claim literature~\cite{liu2024falseclaims,shao2025fitprint}.}
+
+\plan{P5. Distinguish three access relationships: attacker to target LLM (weight access vs output-only extraction); Verifier to target/suspect (our fingerprint decision uses authenticated text); attacker to fingerprinter (knowledge of probes and network weights). In our general framework black-box means neither probes nor fingerprinter weights are known, white-box means both known. Partial knowledge is possible. Adaptivity is independent: non-adaptive attacks do not tailor to the deployed defense, adaptive attacks do. A future black-box adaptive attack could use a defense API with specified feedback; verdicts, similarity scores and vectors are not equivalent. No such API-only attack is implemented.}
+
+\begin{table}[t]
+\caption{Planned description of the general threat model (not an experimental coverage claim).}
+\label{tab:threat-grid}
+\small
+\begin{tabular}{@{}p{.22\columnwidth}p{.33\columnwidth}p{.33\columnwidth}@{}}
+\toprule
+ & Black-box & White-box\\
+\midrule
+Knowledge & Neither probes nor weights & Both probes and weights\\
+Non-adaptive & No defense-specific feedback & No defense-specific adaptation\\
+Adaptive & Defense API feedback & Defense-specific internal knowledge or feedback\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\plan{P6. Map actual LLMmap experiments separately. The eight probes and released baseline weights are public. Plain probe-tuning knows probes but needs no guiding network; GhostPrint-guided probe-tuning uses the released network (non-adaptive relative to the hardened detector); adaptive GhostPrint uses the exact hardened network locally; evaluating those attacks on other seeds/LOO measures transfer, not independent adaptation to those detectors. Rewriting needs no fingerprint network or probe-specific recognition. Strict unknown-probe black-box attacks are absent; future private probes and a private detector could realize that setting.}
+
+\subsection{Trust Assumptions and Output Integrity}
+\plan{P7. Mandatory assumption: the Verifier can establish that every response used during verification was generated by the registered target or suspect model, respectively, with the relevant inference configuration. Without authenticated output provenance, arbitrary substitution, interception or modification makes model-level behavioral auditing unreliable; this is a general prerequisite for black-box auditing and orthogonal to the fingerprinting problem, following GrOVe Section 3. A simple filter for the eight public probes could defeat vanilla identification without retraining. Our principal model-level experiments assume integrity; the exploratory rewriting experiments instead consider a serving interface outside this assumption.}
+
+\plan{P8. Discuss three possible ways to establish integrity for both models: (i) model handover to a trusted Verifier for inference, requiring white-box disclosure and potentially infeasible for proprietary models; (ii) oblivious inference combined with zero-knowledge proofs to authenticate the specified computation; (iii) hardware-based remote attestation binding an isolated inference environment to the registered model. None is implemented here. For stochastic generation, bind the relevant model/version and inference configuration rather than requiring identical sampled text. The fingerprinting algorithm consumes text even if an external integrity mechanism requires additional access.}
+
+\subsection{Verification Requirements}
+\plan{P9. Define the four agreed requirements, inspired by GrOVe, and connect them to measurable evidence. No arbitrary pass/fail declarations without criteria.}
+\begin{description}
+\item[R1 -- Non-intrusiveness.] Verification should not require changes to the target that reduce its utility.
+\item[R2 -- Verification correctness.] Low false-negative and false-positive rates under the stated ground truth.
+\item[R3 -- Robustness.] Resistance to intentional fingerprint manipulation under specified capabilities.
+\item[R4 -- Efficiency.] Practical offline training and online verification costs.
+\end{description}
+
+%% =====================================================================
+\section{Methodology: An Attack--Defend Framework}\label{sec:method}
+%% R04, R06--R10, R12, R17--R18, R21--R22, R24--R26, R30. Explain HOW and WHY.
+\subsection{Framework Overview}
+\plan{P1. Lead with the proposed attack--defend iteration: build a verifier, evaluate attacks, harden the detector using origin-labeled evidence, and re-attack the deployed defense. Repeat until evasion requires unacceptable resources or utility loss while correctness and efficiency remain acceptable; this is a long-term objective, not a validated stopping rule. Evaluate one principal iteration only. Classifier independence is a proposed design property, not an experimentally established result. Distinguish existing attack methods from our adaptations.}
+% FIGURE 1 (planned): workflow; mark completed principal iteration vs exploratory rewriting/future iterations.
+
+\subsection{Baseline Lineage Verifier}
+\plan{P2. Justify the selection of the released trainable LLMmap network for text-based detector hardening, while acknowledging other fingerprinting methods. Explain the eight-question session, answer preprocessing, E5 embeddings, learned fingerprint network, reference means and implemented nearest-reference decision. Formalize the binary target-attribution rule; call this the vanilla LLMmap-based verifier, not LLMmap's original multiclass identification task. Do not replace the implemented decision rule with threshold calibration unless separately approved.}
+% CODE: dfp/; main2.tex baseline details; verify exact preprocessing/distance against implementation.
+
+\subsection{Fingerprint Manipulation}
+\plan{P3. Define probe-tuning before using any attack name: LoRA training on a teacher's responses to the eight known probes, with source and teacher choices for evasion and look-alike stress tests. Explain targeted evasion rationale (e.g., resemble an open-weight model). This controlled model-level manipulation is consistent with the integrity assumption; a wrapper could be cheaper outside it. Distinguish held-out configurations from unseen questions.}
+
+\plan{P4. Explain our adaptation of GhostPrint-guided candidate selection, including the guiding fingerprint network (code surrogate\_net), response selection and fine-tuning; distinguish the published technique from our implementation. Non-adaptive GhostPrint uses the released network; adaptive GhostPrint uses a specific hardened network locally. Use no generic claim that the attack is API-only or fails across families.}
+
+\plan{P5. Separately introduce output rewriting with an auxiliary LLM and cite its motivation in Kurian et al.~\cite{kurian2025attacks}. This exploratory service-level evaluation deliberately relaxes the main integrity assumption. Describe preliminary rewriting-aware retraining in the repository, but do not claim an effective defense or a completed second principal iteration.}
+% CODE: configs/published_attacks.yaml; dfp/published.py; dfp/rwdefense.py.
+
+\subsection{Detector Hardening}
+\plan{P6. Define the detector training procedure and origin-labeled contrastive pairs; explain how ordinary and attack-specific pairs and examples are mixed and why this might separate lineage from imitated behavior. Use the frozen names: clean-only retrained, held-out-fold hardened, leave-one-out hardened, exploratory rewriting-aware. The clean-only control removes attacked examples as well as attack-specific pair sampling; it is not an isolated pair-sampling ablation. Teacher-specific bias is a hypothesis, not established causality.}
+
+\subsection{Multi-Session Verification}
+\plan{P7. Define session fingerprint $f_i$ and aggregation $\bar f_k=k^{-1}\sum_{i=1}^{k} f_i$; apply the same decision rule to the mean. Explain why averaging may reduce session variability but cannot guarantee removal of systematic bias. Report $8k$ suspect queries plus any reference acquisition costs; no retraining for aggregation.}
+
+\subsection{Adaptive Re-evaluation}
+\plan{P8. Describe re-attacking the hardened network, evaluating the exact guiding detector, and measuring transfer to other configurations. Distinguish one/three attacker optimization rounds from full attack--defend iterations; transfer does not mean independently adapting to each transfer detector. No unknown-probe API-only adaptive evaluation was performed.}
+
+%% =====================================================================
+\section{Experimental Setup}\label{sec:setup}
+%% R10, R12, R14--R15, R22, R24, R27--R30. Reproducibility and execution.
+\subsection{Models and Experimental Configurations}
+\plan{P1. List Llama-3.2-1B-Instruct, the three weight-derived variants (abliterated, ChatQA, GRPO), five non-target reference models and ten probe-tuned models. Identify source, teacher and label per attack. Separate nine distinct clean models from ten evaluation entries (the target is sampled twice). Explain cohort limits and model provenance.}
+% TABLE 2 (planned): model/source/teacher/label and experiment coverage; combine where space allows.
+
+\subsection{Training and Evaluation Protocol}
+\plan{P2. Report disjoint training/evaluation prompt configurations, not disjoint fingerprinting questions. Verify counts and seeds against configs: 30 detector training configurations, 50 standard evaluation sessions, 150 extended adaptive, 30 rewriting sessions, 300 overlapping sampled groups for k>1. Record three clean-only, six held-out-fold, ten LOO and eight exploratory rewriting-aware networks; verify specific comparisons and cohorts. Identify the actual attack knowledge/guiding networks, fold/LOO rules, shared teachers and procedures, and reference-set-only clean negatives. No general-purpose distilled versus matched independent training experiment.}
+% TABLE 3 (planned): baseline, control, hardened-fold, hardened-LOO, rewrite-aware; data and seeds.
+
+\subsection{Evaluation Metrics}
+\plan{P3. Define positive class, ground truth, binary decision, numerator/denominator and model/session aggregation for FNR, FPR, evasion ASR and look-alike false attribution. Define ROC-AUC from the implemented score if reported, original 52-model nearest-mean identification accuracy, WildBench score and training/query cost. Avoid conflating closed-set classification with nearest-mean identification.}
+
+\subsection{Statistical Analysis and Implementation}
+\plan{P4. Describe actual hardware, training parameters, random seeds and statistical procedure after audit. Review paired comparisons for matched prompt setups, conditional session-level uncertainty, model/detector dependence, multiple comparisons and overlapping groups. Distinguish bootstrap intervals/tail proportions from permutation and sign-flip tests. Do not claim a 15-point detection threshold without power analysis. Disclose validation reuse for the original identification split.}
+% Sources: configs/; analysis/stats_errors_and_attacks.py; analysis/stats_adaptive_paired.py;
+% analysis/closed_set_accuracy.py; runs/feedback_v1/summary.md.
+
+%% =====================================================================
+\section{Results}\label{sec:results}
+%% R10--R17, R22--R25, R30. For each results subsection: comparison, result, interpretation, qualification.
+\subsection{Baseline Vulnerability to Probe-Tuning}
+\plan{P1. Keep this baseline result brief: report verified per-model/aggregate evasion ASR and look-alike false attribution using the vanilla LLMmap-based verifier; expected failure under known public probes is not the principal contribution. Explain original identification task and known query-informed countermeasures. Move detailed utility comparison to Costs and Side Effects of Hardening if space is tight; no claim all attacks preserve utility.}
+% Evidence: runs/llama32_1b_attacks_v2/analysis/report.md; runs/utility_wildbench_v2_512/report.md.
+% FIGURE/TABLE (planned): baseline attack outcomes and compact utility comparison.
+
+\subsection{Effectiveness of Detector Hardening}
+\plan{P2. Compare vanilla LLMmap-based, clean-only retrained, held-out-fold hardened and leave-one-out hardened verifiers with frozen names/colors. Report verified attacked-model errors and audited uncertainty. Explain the control tests the combined hardening procedure, not only special pairs. Specify held-out attacked models, not unseen attack strategies/teachers; no broad robustness claims.}
+% Evidence: runs/defense_v1/report.md; runs/feedback_v1/summary.md; runs/defense_rw_v1/aggregate/report.md.
+
+\subsection{False-Positive Trade-offs and Multi-Session Averaging}
+\plan{P3. Compare clean FNR/FPR before and after hardening and across k, alongside attacked-model error rates. Trace the presentation's clean accuracy 94 to 82 to 92 to 95 to the exact settings in saved artifacts; do not treat them as directly comparable unless verified. Explain the increase in false positives, especially imitation-teacher models, as a potential systematic bias; distinguish evidence and mechanism hypothesis. Show both error directions, query costs and limits of reference-only negatives.}
+% FIGURE (planned): clean FNR/FPR and attacked rates vs k; fixed D12 verifier palette.
+% Example axes: same k values and comparable y scales; use line styles for conditions.
+% Evidence: runs/feedback_v1/summary.md; runs/defense_rw_v1/aggregate/report.md.
+
+\subsection{GhostPrint and Adaptive Attacks}
+\plan{P4. Compare plain probe-tuning with non-adaptive GhostPrint selection, then adaptive one/three-round attacks against the guiding detector and transfer detectors. Report per-model changes and appropriately audited significance. Distinguish known-probe transfer from strictly black-box adaptive evaluation. Do not infer that attacks are equivalent from a nonsignificant result or generalize from two three-round models.}
+% Evidence: runs/published_attacks_v1/report.md; runs/published_v3/report.md; runs/feedback_v1/summary.md.
+
+\subsection{Exploratory Output Rewriting}
+\plan{P5. Report rewritten target-derived and non-target cohort FNR/FPR for vanilla, clean-only, held-out-fold, LOO and exploratory rewriting-aware verifiers, under matched conditions. Include the unexpected observation that clean-only retraining has lower FNR and FPR than held-out-fold and rewriting-aware variants on the evaluated rewritten cohorts (verify exact numbers, uncertainty and k). Hardening against one manipulation does not establish robustness against another. This service-level experiment is outside the principal integrity assumption; no effective rewriting defense established. Rewriters are reference models; adaptive rewriting and better defense remain future work.}
+% Evidence: runs/defense_rw_v1/report.md; runs/defense_rw_v1/aggregate/report.md.
+
+\subsection{Costs and Side Effects of Hardening}
+\plan{P6. Report detector retraining time and 8k suspect queries separately from response generation, attack fine-tuning, embeddings, reference acquisition and unimplemented integrity overhead. Report WildBench utility for only the four evaluated modifications, with verified changes and uncertainty. Describe the roughly 91 percent before/after nearest-reference-mean identification on the original 52-model data; this is not the original specialized classifier and the original test split was reused for validation/early stopping. No untouched-test or universal utility-preservation claim.}
+% Evidence: analysis/closed_set_accuracy.py; runs/feedback_v1/summary.md; training logs.
+% All result tables/figures: check units, denominators, legends, baseline colors, CI definitions, and repo traceability.
+
+%% =====================================================================
+\section{Discussion and Limitations}\label{sec:discussion}
+%% R01--R08, R10--R18, R20--R21, R24--R30. Synthesis and open problems.
+\subsection{Assessment of Verification Requirements}
+\plan{P1. Assess R1--R4 separately using observed results, explicitly distinguishing requirements with partial evidence from those not established. A reduction in evasion is not sufficient if false attribution increases. Include a compact evidence/limitations table only if useful.}
+
+\subsection{Security Implications}
+\plan{P2. Discuss malicious Accusers, false attribution and why behavioral similarity alone cannot establish derivation or authorization. Explain increased teacher-related false positives and the limitation of reference-only negatives. Discuss public-probe filtering and output rewriting as service-level risks outside mandatory output integrity, a general black-box auditing prerequisite. Secret/fresh probes and improved calibration are prospective improvements, not proven defenses.}
+
+\subsection{Limitations and Open Problems}
+\plan{P3. State the absence of general-purpose distilled surrogates, matched independent students, unknown clean negatives, unseen teachers, strict unknown-probe black-box attacks, a complete malicious-Accuser protocol and alternative fingerprinters. Note one target, small models, limited utility and adaptive evaluation, statistical dependence and validation reuse. No implemented model registration or output authentication; these are conceptual system prerequisites. Acknowledge unresolved rewriting robustness and the fingerprint imitation/functionality boundary. Confirm actual roadblocks with team, not invented explanations.}
+
+%% =====================================================================
+\section{Conclusion and Future Work}\label{sec:conclusion}
+\plan{P1. Reiterate the proposed iterative framework as primary contribution, supported by initial empirical hardening and security trade-off analysis. Report successes and remaining failure modes without emphasizing defeating LLMmap. Next steps: matched output-distilled/independent models, unseen negative/teacher cohorts, private/fresh probes and feedback-defined black-box attacks, alternative fingerprinters, further attack--defend iterations, rewriting outside integrity assumption, and measured resource/utility costs. No convergence, general robustness or ownership-resolution guarantee.}
+
+\section*{Author Contributions}
+% Confirm with team before final submission. Individual execution is worth 5 points.
+\plan{Describe each student's actual responsibilities and contributions. Use the presentation's division as the starting point: Shu Cong (framing, prior work, baseline and initial probe-tuned models); Qayyum Ahmed (framework, hardening and multi-session evaluation); Sarina Heshmati (GhostPrint, adaptive attacks, rewriting and failure analysis); shared research design, interpretation and writing. Verify the detailed division and relative effort with all members.}
+
+\section*{Artifact Availability}
+\plan{Provide the repository link and describe available code, configurations, collected answers and results; confirm access, reproduction instructions and any missing artifacts~\cite{repo2026}.}
+\url{https://github.com/Qayyum-Ahmed/catching-stolen-llms}
+
+\begin{acks}
+\plan{Confirm author list and acknowledgments with the team. Retain appropriate credit for mentor Asim Waheed and instructor N. Asokan; do not determine authorship unilaterally.}
+\end{acks}
+
+% PENDING TECHNICAL AUDIT (not authorization to run experiments)
+% - Match prompt configurations for paired comparisons; check bootstrap vs
+%   permutation labeling, conditional session-level intervals, shared models/seeds,
+%   overlapping k-session groups, multiple comparisons, unsupported power claim.
+% - Verify each numerical table against saved report/row; resolve clean accuracy
+%   trajectory and 52-model validation reuse; record raw denominators and aggregation.
+% - Standardize selected report figures using the D12 palette. Do not rename code
+%   variables or experiment paths. Repo documentation alignment is a separate task.
+% - Confirm costs, hardware, actual roadblocks, authorship and team contributions.
+% - Review final citations against the original papers before making exact claims.
+% Mandatory final audit: Asokan R01--R30, D1--D13, all 35 rubric points, page limit, correct citations,
+% statistical claims and figures; remove every \plan before submission. No added experiments without approval.
+\bibliographystyle{ACM-Reference-Format}
+\bibliography{main3-reviewed-references}
+\end{document}
